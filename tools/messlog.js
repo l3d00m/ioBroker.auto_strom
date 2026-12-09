@@ -10,12 +10,9 @@ const ORDNER = '/opt/iobroker/log';
 const INSTANZ = 'auto_strom.0';
 const NOTIZ_ID = '0_userdata.0.auto_strom_notiz';
 
-// Hier ergaenzen: Ist-Leistung jedes Wechselrichters, ggf. dessen Limit-Datenpunkt,
-// den Rohwert des Stromzaehlers und die Ist-Leistung des Heizstabs, falls vorhanden.
-const EXTRA_IDS = [
-    // 'opendtu.0.112233445566.power',
-    // 'smartmeter.0.1-0:16_7_0__255.value',
-];
+// Optional, normalerweise leer lassen
+const EXTRA_IDS = [];
+const MAX_NACHBARN_PRO_GERAET = 30;
 
 const stamp = new Date().toISOString().replace(/[:.]/g, '-').slice(0, 19);
 const datei = path.join(ORDNER, `auto_strom_${stamp}.csv`);
@@ -46,6 +43,44 @@ function onStateEvent(obj) {
     zeile(s.ts || Date.now(), obj.id === NOTIZ_ID ? 'notiz' : 'state', obj.id, s.val, s.ack, s.from);
 }
 
+function istLeistungOderLimit(id, obj) {
+    const c = (obj && obj.common) || {};
+    const unit = String(c.unit || '').trim().toLowerCase();
+    const role = String(c.role || '').toLowerCase();
+    if (unit === 'w' || unit === 'kw') return true;
+    if (unit === 'wh' || unit === 'kwh' || role.includes('consumption')) return false;
+    return role.startsWith('value.power') || /limit/i.test(id);
+}
+
+// Sucht neben jedem konfigurierten Geraet (gleicher Kanal oder gleiches Geraet)
+// nach Datenpunkten mit Leistung in W/kW oder Limits, z.B. Shelly ".Power" oder Wechselrichter-Leistung.
+async function findeNachbarn(geraeteIds) {
+    const gefunden = new Map();
+    for (const id of geraeteIds) {
+        const teile = id.split('.');
+        const prefixe = [teile.slice(0, -1), teile.slice(0, -2)].filter((p) => p.length >= 3).map((p) => p.join('.') + '.');
+        let anzahlGeraet = 0;
+        for (const prefix of new Set(prefixe)) {
+            let kandidaten = [];
+            try {
+                $(`state[id=${prefix}*]`).each((k) => kandidaten.push(k));
+            } catch (e) {
+                log(`Suche unter ${prefix} fehlgeschlagen: ${e}`, 'warn');
+            }
+            for (const k of kandidaten) {
+                if (anzahlGeraet >= MAX_NACHBARN_PRO_GERAET) break;
+                if (k === id || gefunden.has(k)) continue;
+                const obj = await getObjectAsync(k);
+                if (istLeistungOderLimit(k, obj)) {
+                    gefunden.set(k, id);
+                    anzahlGeraet++;
+                }
+            }
+        }
+    }
+    return gefunden;
+}
+
 async function start() {
     const instanz = await getObjectAsync('system.adapter.' + INSTANZ);
     const config = (instanz && instanz.native) || {};
@@ -57,6 +92,11 @@ async function start() {
         fremdIds.add(g.id);
         fremdIds.add(g.id.substring(0, g.id.lastIndexOf('.') + 1) + 'alive');
     }
+    const nachbarn = await findeNachbarn(geraete.map((g) => g.id));
+    for (const [k, geraet] of nachbarn) {
+        fremdIds.add(k);
+        log(`Zusaetzlich geloggt: ${k} (neben ${geraet})`);
+    }
     const eigenPrefix = INSTANZ + '.';
     const fremd = [...fremdIds].filter((id) => !id.startsWith(eigenPrefix));
     const eigene = [];
@@ -67,7 +107,17 @@ async function start() {
     fs.mkdirSync(ORDNER, { recursive: true });
     fs.writeFileSync(
         metaDatei,
-        JSON.stringify({ start: new Date().toISOString(), dauer_min: DAUER_MIN, config, extra_ids: EXTRA_IDS }, null, 2),
+        JSON.stringify(
+            {
+                start: new Date().toISOString(),
+                dauer_min: DAUER_MIN,
+                config,
+                extra_ids: EXTRA_IDS,
+                gefundene_nachbarn: Object.fromEntries(nachbarn),
+            },
+            null,
+            2,
+        ),
     );
     fs.writeFileSync(datei, 'ts_ms,zeit_utc,typ,id,wert,ack,von\n');
 
