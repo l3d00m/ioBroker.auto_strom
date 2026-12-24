@@ -1,8 +1,12 @@
 {
     "common": {
         "name": "auto_strom",
-        "version": "3.0.3",
+        "version": "3.0.4",
         "news": {
+            "3.0.4": {
+                "en": "Device state is shown as a column in the device table.",
+                "de": "Zustand der Geräte als Spalte in der Tabelle."
+            },
             "3.0.3": {
                 "en": "Settings page shows status and which devices are online.",
                 "de": "Einstellungsseite zeigt Status und ob die Geräte online sind."

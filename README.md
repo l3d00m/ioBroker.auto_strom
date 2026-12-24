@@ -47,12 +47,12 @@ zweimal Ja ohne Freigabe aktivieren. Heizgeräte müssen immer frei stehen und d
 
 ### Datenpunkte
 
-| Datenpunkt     | Bedeutung                                                            |
-| -------------- | -------------------------------------------------------------------- |
-| `STATUS`       | Was der Adapter gerade macht oder worauf er wartet                   |
-| `GERAETE`      | Ob die aktiven Geräte online sind oder von Hand eingeschaltet wurden |
-| `BUDGET`       | Wie viel Watt die Geräte gerade verbrauchen dürfen                   |
-| `USED_POWER_W` | Geschätzter Verbrauch der vom Adapter eingeschalteten Geräte         |
+| Datenpunkt     | Bedeutung                                                    |
+| -------------- | ------------------------------------------------------------ |
+| `STATUS`       | Was der Adapter gerade macht oder worauf er wartet           |
+| `..._ZUSTAND`  | Ob das Gerät online ist und läuft                            |
+| `BUDGET`       | Wie viel Watt die Geräte gerade verbrauchen dürfen           |
+| `USED_POWER_W` | Geschätzter Verbrauch der vom Adapter eingeschalteten Geräte |
 
 ### Technik
 

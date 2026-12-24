@@ -99,15 +99,6 @@
                     "xs": 12,
                     "text": "Stufenlos: für regelbare Geräte (0–100 %)."
                 },
-                "_zustand": {
-                    "type": "state",
-                    "label": "Erreichbarkeit",
-                    "oid": "GERAETE",
-                    "control": "text",
-                    "addColon": true,
-                    "narrow": true,
-                    "xs": 12
-                },
                 "devices": {
                     "type": "table",
                     "xs": 12,
@@ -124,7 +115,17 @@
                             "type": "objectId",
                             "attr": "id",
                             "title": "Gerät (Datenpunkt)",
-                            "width": "29%"
+                            "width": "20%"
+                        },
+                        {
+                            "type": "state",
+                            "attr": "_zustand",
+                            "title": "Zustand",
+                            "width": "9%",
+                            "label": "",
+                            "oid": "${data.id}_ZUSTAND",
+                            "control": "text",
+                            "readOnly": true
                         },
                         {
                             "type": "number",

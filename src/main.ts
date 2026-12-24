@@ -23,7 +23,7 @@ class AutoStrom extends utils.Adapter {
     private beendet = false;
     private testlauf = true;
     private letzterStatus = '';
-    private letzteGeraeteliste = '';
+    private readonly zustaende: Record<string, string> = {};
 
     public constructor(options: Partial<utils.AdapterOptions> = {}) {
         super({ ...options, name: 'auto_strom' });
@@ -105,9 +105,11 @@ class AutoStrom extends utils.Adapter {
         await zustand('USED_POWER_W', { name: 'Genutzte Leistung für evcc (aux-Zähler)', unit: 'W' });
         await zustand('BUDGET', { name: 'Ausgang des PI-Reglers', unit: 'W' });
         await zustand('STATUS', { name: 'Status der Regelung', type: 'string', role: 'text' });
-        await zustand('GERAETE', { name: 'Zustand der aktiven Geräte', type: 'string', role: 'text' });
         await zustand('GESPEICHERT', { name: 'Interner Zustand', type: 'string', role: 'json' });
 
+        for (const d of this.config.devices || []) {
+            await zustand(d.id + '_ZUSTAND', { name: 'Zustand von ' + d.id, type: 'string', role: 'text' });
+        }
         for (const g of this.geraete) {
             await zustand(g.id + '_AUTO', {
                 name: 'Automatik für ' + g.id,
@@ -148,6 +150,7 @@ class AutoStrom extends utils.Adapter {
     private async schleife(): Promise<void> {
         if (this.beendet) return;
         try {
+            await this.schreibeZustandsspalte();
             await this.regle();
         } catch (err) {
             this.log.error('Fehler in der Regelung: ' + String(err));
@@ -171,7 +174,6 @@ class AutoStrom extends utils.Adapter {
             if (this.beendet) return;
             const aktionen = this.steuerung.tick(Date.now(), urteil === 'ok' ? mess : null, status);
             for (const a of aktionen) await this.schalte(a.id, a.wert, a.grund);
-            await this.schreibeGeraeteliste(status);
         }
         await this.schreibeZustaende();
     }
@@ -179,20 +181,11 @@ class AutoStrom extends utils.Adapter {
     private async leseStatus(): Promise<Record<string, GeraetStatus>> {
         const ergebnis: Record<string, GeraetStatus> = {};
         for (const g of this.geraete) {
-            let wert: ioBroker.StateValue | undefined;
-            let erreichbar = true;
-            try {
-                wert = (await this.getForeignStateAsync(g.id))?.val;
-                const alive = await this.getForeignStateAsync(g.id.substring(0, g.id.lastIndexOf('.') + 1) + 'alive');
-                // Nicht jedes Geraet hat einen alive-Zustand
-                erreichbar = !alive || !!alive.val;
-            } catch (err) {
-                this.log.debug(`${g.id} nicht lesbar: ${String(err)}`);
-            }
+            const { wert, alive } = await this.leseGeraet(g.id);
             const auto = await this.getStateAsync(g.id + '_AUTO');
             const freigabe = g.freigabeNoetig ? await this.getStateAsync(g.id + '_FREIGABE') : null;
             ergebnis[g.id] = {
-                verfuegbar: erreichbar && wert !== undefined && wert !== null,
+                verfuegbar: alive !== false && wert !== undefined && wert !== null,
                 auto: !auto || auto.val === null || !!auto.val,
                 freigabe: !!freigabe?.val && Date.now() - freigabe.lc < FREIGABE_MAX_MS,
                 wert: g.analog ? zahl(wert, 0) : istAn(wert) ? 100 : 0,
@@ -201,20 +194,31 @@ class AutoStrom extends utils.Adapter {
         return ergebnis;
     }
 
-    /** Kurze Übersicht für die Einstellungsseite */
-    private async schreibeGeraeteliste(status: Record<string, GeraetStatus>): Promise<void> {
-        const eigene = this.steuerung.speichern().eigene;
-        const liste = this.geraete.map((g) => {
-            const st = status[g.id];
+    /** Zustand aller eingetragenen Geräte für die Spalte auf der Einstellungsseite */
+    private async schreibeZustandsspalte(): Promise<void> {
+        for (const d of this.config.devices || []) {
+            const { wert, alive } = await this.leseGeraet(d.id);
             let text = 'online';
-            if (!st.verfuegbar) text = 'OFFLINE';
-            else if (!eigene[g.id] && st.wert > (g.analog ? g.min : 0)) text = 'online, von Hand an';
-            return `${g.id.replace(/^[^.]+\.\d+\./, '')}: ${text}`;
-        });
-        const neu = liste.join(' | ') || 'keine aktiven Geräte';
-        if (neu === this.letzteGeraeteliste) return;
-        this.letzteGeraeteliste = neu;
-        await this.setStateAsync('GERAETE', neu, true);
+            if (wert === undefined || wert === null) text = 'nicht gefunden';
+            else if (alive === false) text = 'OFFLINE';
+            else if (alive === null) text = 'unbekannt';
+            if (alive !== false && (d.analog ? zahl(wert, 0) > 0 : istAn(wert))) text += ', an';
+            if (this.zustaende[d.id] === text) continue;
+            this.zustaende[d.id] = text;
+            await this.setStateAsync(d.id + '_ZUSTAND', text, true);
+        }
+    }
+
+    /** alive ist null, wenn das Gerät keinen solchen Zustand hat */
+    private async leseGeraet(id: string): Promise<{ wert: unknown; alive: boolean | null }> {
+        try {
+            const wert = (await this.getForeignStateAsync(id))?.val;
+            const alive = await this.getForeignStateAsync(id.substring(0, id.lastIndexOf('.') + 1) + 'alive');
+            return { wert, alive: alive ? !!alive.val : null };
+        } catch (err) {
+            this.log.debug(`${id} nicht lesbar: ${String(err)}`);
+            return { wert: undefined, alive: null };
+        }
     }
 
     private async schalte(id: string, wert: number, grund: string): Promise<void> {
