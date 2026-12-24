@@ -1,12 +1,5 @@
-// Specialized tsconfig to only compile .ts-files in the src dir
 {
     "extends": "./tsconfig.json",
-    "compilerOptions": {
-        "allowJs": false,
-        "checkJs": false,
-        "noEmit": false,
-        "declaration": false
-    },
-    "include": ["src/**/*.ts"],
+    "compilerOptions": { "noEmit": false, "rootDir": "src", "outDir": "build" },
     "exclude": ["src/**/*.test.ts"]
 }

@@ -1,0 +1,182 @@
+{
+    "type": "tabs",
+    "i18n": false,
+    "items": {
+        "_regelung": {
+            "type": "panel",
+            "label": "Regelung",
+            "items": {
+                "testlauf": {
+                    "type": "checkbox",
+                    "label": "Testlauf (nur protokollieren, nichts schalten)",
+                    "default": true,
+                    "xs": 12
+                },
+                "evcc_url": {
+                    "type": "text",
+                    "label": "evcc-Adresse",
+                    "placeholder": "http://evcc.local:7070",
+                    "xs": 12,
+                    "md": 6
+                },
+                "start_soc": {
+                    "type": "number",
+                    "label": "Start ab Batteriestand (%)",
+                    "min": 0,
+                    "max": 100,
+                    "help": "Darunter hat die Batterie Vorrang",
+                    "xs": 12,
+                    "sm": 6,
+                    "md": 3,
+                    "newLine": true
+                },
+                "test_soc": {
+                    "type": "number",
+                    "label": "Suche abgeregelte PV ab (%)",
+                    "min": 0,
+                    "max": 101,
+                    "help": "101 = aus",
+                    "xs": 12,
+                    "sm": 6,
+                    "md": 3
+                },
+                "min_pv": {
+                    "type": "number",
+                    "label": "Mindest-PV (W)",
+                    "min": 0,
+                    "max": 100000,
+                    "help": "Darunter bleibt alles aus",
+                    "xs": 12,
+                    "sm": 6,
+                    "md": 3
+                },
+                "reserve": {
+                    "type": "number",
+                    "label": "Reserve (W)",
+                    "min": 0,
+                    "max": 10000,
+                    "help": "Fließt weiter in die Batterie",
+                    "xs": 12,
+                    "sm": 6,
+                    "md": 3
+                },
+                "kp": {
+                    "type": "number",
+                    "label": "PI: Kp",
+                    "min": 0,
+                    "max": 1,
+                    "help": "Standard 0,2",
+                    "xs": 12,
+                    "sm": 6,
+                    "md": 3,
+                    "step": 0.01,
+                    "newLine": true
+                },
+                "ki": {
+                    "type": "number",
+                    "label": "PI: Ki (pro s)",
+                    "min": 0.001,
+                    "max": 0.03,
+                    "help": "Standard 0,01; höher = schneller, kann schwingen",
+                    "xs": 12,
+                    "sm": 6,
+                    "md": 3,
+                    "step": 0.001
+                }
+            }
+        },
+        "_geraete": {
+            "type": "panel",
+            "label": "Geräte",
+            "items": {
+                "_info": {
+                    "type": "staticText",
+                    "text": "Nur Geräte mit Haken bei „Aktiv“ werden geschaltet. Niedrige Nummern werden zuerst ein- und zuletzt ausgeschaltet. „Freigabe“ (z. B. Sauna, Backofen): startet nur, wenn vorher der Zustand …_FREIGABE gesetzt wurde.",
+                    "xs": 12
+                },
+                "devices": {
+                    "type": "table",
+                    "xs": 12,
+                    "noDelete": false,
+                    "items": [
+                        {
+                            "type": "checkbox",
+                            "attr": "aktiv",
+                            "title": "Aktiv",
+                            "width": "5%",
+                            "default": false
+                        },
+                        {
+                            "type": "objectId",
+                            "attr": "id",
+                            "title": "Objekt",
+                            "width": "31%"
+                        },
+                        {
+                            "type": "number",
+                            "attr": "priority",
+                            "title": "Nr.",
+                            "width": "7%",
+                            "min": 0,
+                            "default": 50
+                        },
+                        {
+                            "type": "number",
+                            "attr": "verbrauch",
+                            "title": "Leistung (W)",
+                            "width": "10%",
+                            "min": 1,
+                            "default": 1000
+                        },
+                        {
+                            "type": "checkbox",
+                            "attr": "freigabe",
+                            "title": "Freigabe",
+                            "width": "6%",
+                            "default": false
+                        },
+                        {
+                            "type": "checkbox",
+                            "attr": "analog",
+                            "title": "Analog",
+                            "width": "6%",
+                            "default": false
+                        },
+                        {
+                            "type": "number",
+                            "attr": "analog_min",
+                            "title": "Min %",
+                            "width": "8%",
+                            "min": 0,
+                            "max": 100,
+                            "disabled": "!data.analog"
+                        },
+                        {
+                            "type": "number",
+                            "attr": "analog_max",
+                            "title": "Max %",
+                            "width": "8%",
+                            "min": 0,
+                            "max": 100,
+                            "disabled": "!data.analog"
+                        },
+                        {
+                            "type": "number",
+                            "attr": "delay",
+                            "title": "Mindestzeit (s)",
+                            "width": "9%",
+                            "min": 0
+                        },
+                        {
+                            "type": "number",
+                            "attr": "max_laufzeit",
+                            "title": "Max. min/Tag",
+                            "width": "10%",
+                            "min": 0
+                        }
+                    ]
+                }
+            }
+        }
+    }
+}

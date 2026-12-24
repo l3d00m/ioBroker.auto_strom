@@ -8,105 +8,39 @@
 
 Nicht als öffentlicher Adapter gedacht, deshalb keinen Support. Sollte besser nirgendwo anders eingebunden werden.
 
-## Developer manual
+## Funktionsweise (ab 3.0)
 
-This section is intended for the developer. It can be deleted later.
+evcc regelt Autos und Batterie, dieser Adapter verteilt den Rest auf Heizungen und andere Verbraucher.
 
-### Getting started
+- Alle 20 s werden Netz-, PV- und Batterieleistung sowie der Ladestand aus `/api/state` von evcc gelesen.
+- Unter dem Start-Ladestand (Standard 90 %) oder ohne PV bleibt alles aus: die Batterie hat Vorrang.
+- Darüber bestimmt ein **PI-Regler** mit Anti-Windup, wie viel Watt verbraucht werden dürfen. Das Budget wird nach
+  Priorität verteilt, analoge Geräte nehmen den Rest auf. Einen D-Anteil gibt es bewusst nicht (langsame, verrauschte Messwerte).
+- Bei voller Batterie und Nulleinspeisung ist PV-Überschuss nicht messbar. Ab 97 % steigert der Regler deshalb den
+  Verbrauch, bis die Batterie leicht entlädt (300 W).
+- Bei fehlenden oder eingefrorenen Daten und beim Beenden werden alle selbst eingeschalteten Geräte ausgeschaltet.
+- Manuell eingeschaltete Geräte werden nicht angefasst. Nach einem manuellen Eingriff pausiert die Automatik 2 h.
 
-You are almost done, only a few steps left:
+### Umstieg von Version 2
 
-1. Create a new repository on GitHub with the name `ioBroker.auto_strom`
-1. Initialize the current folder as a new git repository:
-    ```bash
-    git init -b main
-    git add .
-    git commit -m "Initial commit"
-    ```
-1. Link your local repository with the one on GitHub:
+- Der Adapter startet im **Testlauf** und schaltet nichts.
+- Jedes Gerät muss einmal auf "Aktiv" gesetzt werden. Erzeuger werden nicht mehr geschaltet.
+- `null_offset` und Winter-Modus sind entfallen, ebenso die Zustände `verbrauch_aktuell` und `erzeugung_aktuell`.
 
-    ```bash
-    git remote add origin https://github.com/l3d00m/ioBroker.auto_strom
-    ```
+### Autos vor Heizungen
 
-1. Push all files to the GitHub repo:
+`auto_strom.0.USED_POWER_W` in evcc als Zähler vom Typ "aux" (selbstregelnder Verbraucher) eintragen. evcc rechnet
+diese Leistung dann als verfügbar für Autos, und die Heizungen weichen zurück.
 
-    ```bash
-    git push origin main
-    ```
+## Entwicklung
 
-1. Head over to [src/main.ts](src/main.ts) and start programming!
-
-### Best Practices
-
-We've collected some [best practices](https://github.com/ioBroker/ioBroker.repositories#development-and-coding-best-practices) regarding ioBroker development and coding in general. If you're new to ioBroker or Node.js, you should
-check them out. If you're already experienced, you should also take a look at them - you might learn something new :)
-
-### Scripts in `package.json`
-
-Several npm scripts are predefined for your convenience. You can run them using `npm run <scriptname>`
-| Script name | Description |
-|-------------|-------------|
-| `build` | Compile the TypeScript sources. |
-| `watch` | Compile the TypeScript sources and watch for changes. |
-| `test:ts` | Executes the tests you defined in `*.test.ts` files. |
-| `test:package` | Ensures your `package.json` and `io-package.json` are valid. |
-| `test:integration` | Tests the adapter startup with an actual instance of ioBroker. |
-| `test` | Performs a minimal test run on package files and your tests. |
-| `check` | Performs a type-check on your code (without compiling anything). |
-| `lint` | Runs `ESLint` to check your code for formatting errors and potential bugs. |
-| `translate` | Translates texts in your adapter to all required languages, see [`@iobroker/adapter-dev`](https://github.com/ioBroker/adapter-dev#manage-translations) for more details. |
-| `release` | Creates a new release, see [`@alcalzone/release-script`](https://github.com/AlCalzone/release-script#usage) for more details. |
-
-### Configuring the compilation
-
-The adapter template uses [esbuild](https://esbuild.github.io/) to compile TypeScript and/or React code. You can configure many compilation settings
-either in `tsconfig.json` or by changing options for the build tasks. These options are described in detail in the
-[`@iobroker/adapter-dev` documentation](https://github.com/ioBroker/adapter-dev#compile-adapter-files).
-
-### Writing tests
-
-When done right, testing code is invaluable, because it gives you the
-confidence to change your code while knowing exactly if and when
-something breaks. A good read on the topic of test-driven development
-is https://hackernoon.com/introduction-to-test-driven-development-tdd-61a13bc92d92.
-Although writing tests before the code might seem strange at first, but it has very
-clear upsides.
-
-The template provides you with basic tests for the adapter startup and package files.
-It is recommended that you add your own tests into the mix.
-
-### Publishing the adapter
-
-Using GitHub Actions, you can enable automatic releases on npm whenever you push a new git tag that matches the form
-`v<major>.<minor>.<patch>`. We **strongly recommend** that you do. The necessary steps are described in `.github/workflows/test-and-release.yml`.
-
-Since you installed the release script, you can create a new
-release simply by calling:
-
-```bash
-npm run release
-```
-
-Additional command line options for the release script are explained in the
-[release-script documentation](https://github.com/AlCalzone/release-script#command-line).
-
-To get your adapter released in ioBroker, please refer to the documentation
-of [ioBroker.repositories](https://github.com/ioBroker/ioBroker.repositories#requirements-for-adapter-to-get-added-to-the-latest-repository).
-
-### Test the adapter manually with dev-server
-
-Since you set up `dev-server`, you can use it to run, test and debug your adapter.
-
-You may start `dev-server` by calling from your dev directory:
-
-```bash
-dev-server watch
-```
-
-The ioBroker.admin interface will then be available at http://localhost:8081/
-
-Please refer to the [`dev-server` documentation](https://github.com/ioBroker/dev-server#command-line) for more details.
+| Befehl                         | Zweck                               |
+| ------------------------------ | ----------------------------------- |
+| `npm run build`                | TypeScript übersetzen               |
+| `npm test`                     | Regler-Simulation und Paketprüfung  |
+| `npm run test:integration`     | Start in einem echten js-controller |
+| `npm run lint` / `npm run fmt` | ESLint und Prettier                 |
+| `npm pack`                     | Installierbares Paket bauen         |
 
 ## License
 

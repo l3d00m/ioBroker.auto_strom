@@ -1,8 +1,12 @@
 {
     "common": {
         "name": "auto_strom",
-        "version": "2.0.0",
+        "version": "3.0.0",
         "news": {
+            "3.0.0": {
+                "en": "PI controller based on evcc data, battery first, dry run by default. Devices must be re-enabled.",
+                "de": "PI-Regler auf Basis von evcc, Batterie zuerst, Testlauf als Standard. Geräte müssen neu aktiviert werden."
+            },
             "0.0.1": {
                 "en": "initial release",
                 "de": "Erstveröffentlichung",
@@ -16,68 +20,73 @@
                 "zh-cn": "首次出版"
             }
         },
-        "title": "Auto Strom",
         "titleLang": {
-            "en": "Auto Strom Regelung",
-            "de": "Auto Strom Regelung",
-            "ru": "Авто Стром",
+            "en": "Auto Strom",
+            "de": "Auto Strom",
+            "ru": "Auto Strom",
             "pt": "Auto Strom",
             "nl": "Auto Strom",
             "fr": "Auto Strom",
             "it": "Auto Strom",
             "es": "Auto Strom",
             "pl": "Auto Strom",
-            "zh-cn": "汽车斯特罗姆"
+            "uk": "Auto Strom",
+            "zh-cn": "Auto Strom"
         },
         "desc": {
-            "en": "Automatischer Energieverbrauch / -verteilung",
-            "de": "Automatischer Energieverbrauch / -verteilung",
-            "ru": "auto_strom",
-            "pt": "auto_strom",
-            "nl": "auto_strom",
-            "fr": "auto_strom",
-            "it": "auto_strom",
-            "es": "auto_strom",
-            "pl": "auto_strom",
-            "zh-cn": "auto_strom"
+            "en": "PI controller for surplus loads based on evcc",
+            "de": "PI-Regler für Überschussverbraucher auf Basis von evcc",
+            "ru": "PI controller for surplus loads based on evcc",
+            "pt": "PI controller for surplus loads based on evcc",
+            "nl": "PI controller for surplus loads based on evcc",
+            "fr": "PI controller for surplus loads based on evcc",
+            "it": "PI controller for surplus loads based on evcc",
+            "es": "PI controller for surplus loads based on evcc",
+            "pl": "PI controller for surplus loads based on evcc",
+            "uk": "PI controller for surplus loads based on evcc",
+            "zh-cn": "PI controller for surplus loads based on evcc"
         },
         "authors": ["l3d00m <substantialimpulse@pm.me>"],
-        "keywords": ["ioBroker", "template", "Smart Home", "home automation"],
+        "keywords": ["evcc", "surplus", "pv", "heating"],
         "license": "MIT",
         "platform": "Javascript/Node.js",
         "main": "build/main.js",
         "icon": "auto_strom.png",
         "enabled": true,
-        "extIcon": "https://raw.githubusercontent.com/l3d00m/ioBroker.auto_strom/master/admin/auto_strom.png",
-        "readme": "https://github.com/l3d00m/ioBroker.auto_strom/blob/master/README.md",
         "loglevel": "info",
         "mode": "daemon",
-        "type": "logic",
+        "type": "energy",
         "compact": true,
         "connectionType": "local",
-        "dataSource": "push",
-        "materialize": true,
+        "dataSource": "poll",
         "dependencies": [
             {
-                "js-controller": ">=2.0.0"
+                "js-controller": ">=6.0.11"
+            }
+        ],
+        "stopTimeout": 5000,
+        "tier": 3,
+        "adminUI": {
+            "config": "json"
+        },
+        "readme": "https://github.com/l3d00m/ioBroker.auto_strom/blob/main/README.md",
+        "extIcon": "https://raw.githubusercontent.com/l3d00m/ioBroker.auto_strom/main/admin/auto_strom.png",
+        "globalDependencies": [
+            {
+                "admin": ">=7.0.23"
             }
         ]
     },
     "native": {
-        "devices": [
-            {
-                "id": "sonoff.0.Beispiel.Power",
-                "priority": 1,
-                "verbrauch": 4000,
-                "analog": 0,
-                "analog_min": "",
-                "analog_max": "",
-                "delay": "",
-                "erzeuger": false
-            }
-        ],
-        "null_offset": 0,
-        "winter_mode": false
+        "devices": [],
+        "evcc_url": "",
+        "testlauf": true,
+        "start_soc": 90,
+        "test_soc": 97,
+        "min_pv": 500,
+        "reserve": 100,
+        "kp": 0.2,
+        "ki": 0.01
     },
     "objects": [],
     "instanceObjects": []

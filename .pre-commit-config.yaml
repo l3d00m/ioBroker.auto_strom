@@ -4,6 +4,6 @@ repos:
           - id: eslint
             name: ESLint
             entry: npm
-            args: ['run', 'lintfix']
+            args: ['run', 'lint']
             language: system
             pass_filenames: false
