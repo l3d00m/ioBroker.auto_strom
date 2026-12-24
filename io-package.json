@@ -1,8 +1,12 @@
 {
     "common": {
         "name": "auto_strom",
-        "version": "3.0.4",
+        "version": "3.0.5",
         "news": {
+            "3.0.5": {
+                "en": "Device table split into two tabs for better readability.",
+                "de": "Gerätetabelle auf zwei Reiter aufgeteilt, besser lesbar."
+            },
             "3.0.4": {
                 "en": "Device state is shown as a column in the device table.",
                 "de": "Zustand der Geräte als Spalte in der Tabelle."

@@ -89,16 +89,6 @@
                     "xs": 12,
                     "text": "Reihenfolge: kleinste Zahl geht zuerst an und zuletzt aus."
                 },
-                "_i3": {
-                    "type": "staticText",
-                    "xs": 12,
-                    "text": "Nur nach Freigabe: startet erst, wenn „…_FREIGABE“ eingeschaltet wurde (Sauna, Backofen)."
-                },
-                "_i4": {
-                    "type": "staticText",
-                    "xs": 12,
-                    "text": "Stufenlos: für regelbare Geräte (0–100 %)."
-                },
                 "devices": {
                     "type": "table",
                     "xs": 12,
@@ -108,20 +98,20 @@
                             "type": "checkbox",
                             "attr": "aktiv",
                             "title": "Aktiv",
-                            "width": "5%",
+                            "width": "8%",
                             "default": false
                         },
                         {
                             "type": "objectId",
                             "attr": "id",
                             "title": "Gerät (Datenpunkt)",
-                            "width": "20%"
+                            "width": "44%"
                         },
                         {
                             "type": "state",
                             "attr": "_zustand",
                             "title": "Zustand",
-                            "width": "9%",
+                            "width": "18%",
                             "label": "",
                             "oid": "${data.id}_ZUSTAND",
                             "control": "text",
@@ -131,7 +121,7 @@
                             "type": "number",
                             "attr": "priority",
                             "title": "Reihenfolge",
-                            "width": "8%",
+                            "width": "15%",
                             "min": 0,
                             "default": 50
                         },
@@ -139,29 +129,59 @@
                             "type": "number",
                             "attr": "verbrauch",
                             "title": "Leistung (Watt)",
-                            "width": "9%",
+                            "width": "15%",
                             "min": 1,
                             "default": 1000
+                        }
+                    ]
+                }
+            }
+        },
+        "_details": {
+            "type": "panel",
+            "label": "Geräte: Details",
+            "items": {
+                "_d1": {
+                    "type": "staticText",
+                    "xs": 12,
+                    "text": "Nur nach Freigabe: startet erst, wenn „…_FREIGABE“ eingeschaltet wurde (Sauna, Backofen)."
+                },
+                "_d2": {
+                    "type": "staticText",
+                    "xs": 12,
+                    "text": "Stufenlos: für regelbare Geräte (0–100 %)."
+                },
+                "devices": {
+                    "type": "table",
+                    "xs": 12,
+                    "noDelete": true,
+                    "items": [
+                        {
+                            "type": "text",
+                            "attr": "id",
+                            "title": "Gerät",
+                            "width": "34%",
+                            "readOnly": true
                         },
                         {
                             "type": "checkbox",
                             "attr": "freigabe",
-                            "title": "Nur nach Freigabe",
-                            "width": "7%",
+                            "title": "Freigabe",
+                            "width": "9%",
                             "default": false
                         },
                         {
                             "type": "checkbox",
                             "attr": "analog",
                             "title": "Stufenlos",
-                            "width": "7%",
+                            "width": "9%",
                             "default": false
                         },
                         {
                             "type": "number",
                             "attr": "analog_min",
                             "title": "Von %",
-                            "width": "8%",
+                            "width": "11%",
                             "min": 0,
                             "max": 100,
                             "disabled": "!data.analog"
@@ -170,7 +190,7 @@
                             "type": "number",
                             "attr": "analog_max",
                             "title": "Bis %",
-                            "width": "8%",
+                            "width": "11%",
                             "min": 0,
                             "max": 100,
                             "disabled": "!data.analog"
@@ -178,15 +198,15 @@
                         {
                             "type": "number",
                             "attr": "delay",
-                            "title": "Mindestzeit (Sek.)",
-                            "width": "9%",
+                            "title": "Mindestzeit (s)",
+                            "width": "13%",
                             "min": 0
                         },
                         {
                             "type": "number",
                             "attr": "max_laufzeit",
-                            "title": "Max. Minuten/Tag",
-                            "width": "10%",
+                            "title": "Max. Min./Tag",
+                            "width": "13%",
                             "min": 0
                         }
                     ]
