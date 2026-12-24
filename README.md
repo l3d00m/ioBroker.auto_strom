@@ -8,18 +8,55 @@
 
 Nicht als öffentlicher Adapter gedacht, deshalb keinen Support. Sollte besser nirgendwo anders eingebunden werden.
 
-## Funktionsweise (ab 3.0)
+## Was macht der Adapter?
 
-evcc regelt Autos und Batterie, dieser Adapter verteilt den Rest auf Heizungen und andere Verbraucher.
+Er schaltet Heizungen und ähnliche Geräte ein, wenn Solarstrom übrig ist. evcc kümmert sich um Autos und Batterie,
+dieser Adapter um den Rest:
 
-- Alle 20 s werden Netz-, PV- und Batterieleistung sowie der Ladestand aus `/api/state` von evcc gelesen.
-- Unter dem Start-Ladestand (Standard 90 %) oder ohne PV bleibt alles aus: die Batterie hat Vorrang.
-- Darüber bestimmt ein **PI-Regler** mit Anti-Windup, wie viel Watt verbraucht werden dürfen. Das Budget wird nach
-  Priorität verteilt, analoge Geräte nehmen den Rest auf. Einen D-Anteil gibt es bewusst nicht (langsame, verrauschte Messwerte).
-- Bei voller Batterie und Nulleinspeisung ist PV-Überschuss nicht messbar. Ab 97 % steigert der Regler deshalb den
-  Verbrauch, bis die Batterie leicht entlädt (300 W).
-- Bei fehlenden oder eingefrorenen Daten und beim Beenden werden alle selbst eingeschalteten Geräte ausgeschaltet.
-- Manuell eingeschaltete Geräte werden nicht angefasst. Nach einem manuellen Eingriff pausiert die Automatik 2 h.
+1. **Batterie unter 90 %:** Alle Heizungen bleiben aus, die Batterie wird zuerst geladen.
+2. **Batterie ab 90 %:** Überschüssiger Solarstrom geht in die Heizungen, in der eingestellten Reihenfolge.
+3. **Batterie voll (ab 97 %):** Die Wechselrichter drosseln jetzt die Solaranlage. Der Adapter erhöht langsam den
+   Verbrauch, bis die Batterie leicht entlädt (etwa 300 W). So wird auch der sonst verschenkte Strom genutzt.
+
+**Beispiel:** Die Solaranlage liefert 5000 W, das Haus braucht 1000 W, die Batterie steht bei 93 %. Es sind also 4000 W
+übrig. Nach Abzug von 100 W Sicherheitsabstand geht zuerst ein Radiator mit 2000 W an. Den Rest von etwa 1900 W
+bekommt eine stufenlos regelbare Heizung.
+
+### Erste Schritte
+
+1. Adresse von evcc eintragen.
+2. Im Reiter "Geräte" ein bis zwei Heizungen auf "Aktiv" setzen.
+3. "Testlauf" eingeschaltet lassen und an einem sonnigen Tag ins Protokoll schauen.
+4. Sehen die Einträge sinnvoll aus, "Testlauf" ausschalten. Danach nach und nach weitere Geräte aktivieren.
+
+### Welche Geräte eignen sich?
+
+| Geeignet                                              | Nur mit "Freigabe" | Nicht geeignet                                |
+| ----------------------------------------------------- | ------------------ | --------------------------------------------- |
+| Zusatzheizungen, Fußbodenheizung, regelbare Heizstäbe | Sauna, Backofen    | Kühlgeräte und alles, was immer Strom braucht |
+
+Faustregel: Darf das Gerät tagelang aus sein, ohne dass etwas passiert? Und darf es unbeaufsichtigt angehen? Nur bei
+zweimal Ja ohne Freigabe aktivieren. Heizgeräte müssen immer frei stehen und dürfen nicht abgedeckt sein.
+
+### Was passiert, wenn ...
+
+- **... ich ein Gerät selbst einschalte?** Der Adapter lässt es in Ruhe.
+- **... ich ein vom Adapter eingeschaltetes Gerät ausschalte?** Es bleibt mindestens 2 Stunden aus.
+- **... evcc ausfällt oder der Adapter beendet wird?** Er schaltet alles aus, was er selbst eingeschaltet hat.
+- **... ich ein Gerät vorübergehend nicht steuern lassen will?** Den Datenpunkt `..._AUTO` ausschalten.
+
+### Datenpunkte
+
+| Datenpunkt     | Bedeutung                                                    |
+| -------------- | ------------------------------------------------------------ |
+| `STATUS`       | Was der Adapter gerade macht oder worauf er wartet           |
+| `BUDGET`       | Wie viel Watt die Geräte gerade verbrauchen dürfen           |
+| `USED_POWER_W` | Geschätzter Verbrauch der vom Adapter eingeschalteten Geräte |
+
+### Technik
+
+Ein PI-Regler mit Anti-Windup bestimmt alle 20 s aus Netz- und Batterieleistung das Budget. Einen D-Anteil gibt es
+bewusst nicht, weil die Messwerte langsam und verrauscht sind.
 
 ### Umstieg von Version 2
 

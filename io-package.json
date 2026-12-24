@@ -1,8 +1,12 @@
 {
     "common": {
         "name": "auto_strom",
-        "version": "3.0.0",
+        "version": "3.0.1",
         "news": {
+            "3.0.1": {
+                "en": "Settings page and manual rewritten in plain language.",
+                "de": "Einstellungsseite und Anleitung verständlich neu geschrieben."
+            },
             "3.0.0": {
                 "en": "PI controller based on evcc data, battery first, dry run by default. Devices must be re-enabled.",
                 "de": "PI-Regler auf Basis von evcc, Batterie zuerst, Testlauf als Standard. Geräte müssen neu aktiviert werden."

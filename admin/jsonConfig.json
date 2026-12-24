@@ -4,84 +4,79 @@
     "items": {
         "_regelung": {
             "type": "panel",
-            "label": "Regelung",
+            "label": "Einstellungen",
             "items": {
+                "_i": {
+                    "type": "staticText",
+                    "text": "Dieser Adapter schaltet Heizungen ein, wenn Solarstrom übrig ist. Zuerst wird die Hausbatterie geladen, erst danach laufen die Heizungen. Die Standardwerte passen für den Anfang: nur die evcc-Adresse eintragen und im Reiter „Geräte“ etwas aktivieren.",
+                    "xs": 12
+                },
                 "testlauf": {
                     "type": "checkbox",
-                    "label": "Testlauf (nur protokollieren, nichts schalten)",
+                    "label": "Testlauf: nur ins Protokoll schreiben, nichts wirklich schalten",
+                    "help": "Zum gefahrlosen Ausprobieren. Haken erst entfernen, wenn die Einträge „[Testlauf] …“ im Protokoll sinnvoll aussehen.",
                     "default": true,
                     "xs": 12
                 },
                 "evcc_url": {
                     "type": "text",
-                    "label": "evcc-Adresse",
+                    "label": "Adresse von evcc",
                     "placeholder": "http://evcc.local:7070",
+                    "help": "Von dort kommen die Werte für Solar, Batterie und Netz.",
                     "xs": 12,
                     "md": 6
                 },
+                "_h1": {
+                    "type": "header",
+                    "text": "Wann dürfen Heizungen laufen?",
+                    "size": 4,
+                    "xs": 12
+                },
                 "start_soc": {
                     "type": "number",
-                    "label": "Start ab Batteriestand (%)",
+                    "label": "Ab welchem Batteriestand? (%)",
                     "min": 0,
                     "max": 100,
-                    "help": "Darunter hat die Batterie Vorrang",
+                    "help": "Standard 90. Höher = mehr Strom für den Abend, Heizungen laufen seltener. Ausgeschaltet wird erst 3 % darunter, damit nicht ständig hin und her geschaltet wird.",
                     "xs": 12,
-                    "sm": 6,
-                    "md": 3,
-                    "newLine": true
-                },
-                "test_soc": {
-                    "type": "number",
-                    "label": "Suche abgeregelte PV ab (%)",
-                    "min": 0,
-                    "max": 101,
-                    "help": "101 = aus",
-                    "xs": 12,
-                    "sm": 6,
-                    "md": 3
+                    "sm": 12,
+                    "md": 6
                 },
                 "min_pv": {
                     "type": "number",
-                    "label": "Mindest-PV (W)",
+                    "label": "Wie viel Solarleistung mindestens? (Watt)",
                     "min": 0,
                     "max": 100000,
-                    "help": "Darunter bleibt alles aus",
+                    "help": "Standard 500. Liefert die Solaranlage weniger, bleibt alles aus, z. B. nachts.",
                     "xs": 12,
-                    "sm": 6,
-                    "md": 3
+                    "sm": 12,
+                    "md": 6
+                },
+                "_h2": {
+                    "type": "header",
+                    "text": "Wie viel Strom dürfen sie nehmen?",
+                    "size": 4,
+                    "xs": 12
                 },
                 "reserve": {
                     "type": "number",
-                    "label": "Reserve (W)",
+                    "label": "Sicherheitsabstand (Watt)",
                     "min": 0,
                     "max": 10000,
-                    "help": "Fließt weiter in die Batterie",
+                    "help": "Standard 100. So viel Überschuss bleibt immer übrig und lädt weiter die Batterie. Höher = vorsichtiger.",
                     "xs": 12,
-                    "sm": 6,
-                    "md": 3
+                    "sm": 12,
+                    "md": 6
                 },
-                "kp": {
+                "test_soc": {
                     "type": "number",
-                    "label": "PI: Kp",
+                    "label": "Batterie gilt als voll ab (%)",
                     "min": 0,
-                    "max": 1,
-                    "help": "Standard 0,2",
+                    "max": 101,
+                    "help": "Standard 97. Ist die Batterie voll, drosseln die Wechselrichter die Solaranlage. Der Adapter erhöht dann langsam den Verbrauch, bis die Batterie leicht entlädt (ca. 300 Watt). So wird sonst verschenkter Solarstrom genutzt. 101 = nie.",
                     "xs": 12,
-                    "sm": 6,
-                    "md": 3,
-                    "step": 0.01,
-                    "newLine": true
-                },
-                "ki": {
-                    "type": "number",
-                    "label": "PI: Ki (pro s)",
-                    "min": 0.001,
-                    "max": 0.03,
-                    "help": "Standard 0,01; höher = schneller, kann schwingen",
-                    "xs": 12,
-                    "sm": 6,
-                    "md": 3,
-                    "step": 0.001
+                    "sm": 12,
+                    "md": 6
                 }
             }
         },
@@ -89,9 +84,34 @@
             "type": "panel",
             "label": "Geräte",
             "items": {
-                "_info": {
+                "_i1": {
                     "type": "staticText",
-                    "text": "Nur Geräte mit Haken bei „Aktiv“ werden geschaltet. Niedrige Nummern werden zuerst ein- und zuletzt ausgeschaltet. „Freigabe“ (z. B. Sauna, Backofen): startet nur, wenn vorher der Zustand …_FREIGABE gesetzt wurde.",
+                    "text": "Aktiv: Nur Geräte mit diesem Haken werden gesteuert. Alle anderen fasst der Adapter nie an. Geeignet ist alles, was problemlos stunden- oder tagelang aus sein darf, z. B. Zusatzheizungen. Nicht geeignet: Kühlgeräte und alles, was dauerhaft Strom braucht.",
+                    "xs": 12
+                },
+                "_i2": {
+                    "type": "staticText",
+                    "text": "Reihenfolge: Die kleinste Zahl geht zuerst an und zuletzt wieder aus.",
+                    "xs": 12
+                },
+                "_i3": {
+                    "type": "staticText",
+                    "text": "Leistung: Verbrauch in Watt, wenn das Gerät voll läuft (steht meist auf dem Typenschild).",
+                    "xs": 12
+                },
+                "_i4": {
+                    "type": "staticText",
+                    "text": "Nur nach Freigabe: Für Geräte, bei denen vorher jemand nachsehen muss, z. B. Sauna oder Backofen. Sie starten nur, wenn vorher der Datenpunkt „…_FREIGABE“ eingeschaltet wurde. Die Freigabe gilt für einen Lauf und höchstens 12 Stunden.",
+                    "xs": 12
+                },
+                "_i5": {
+                    "type": "staticText",
+                    "text": "Stufenlos: Haken setzen, wenn sich das Gerät von 0 bis 100 % regeln lässt (Dimmer). Ohne Haken kennt es nur Ein und Aus. „Von %“ und „Bis %“ begrenzen den Bereich.",
+                    "xs": 12
+                },
+                "_i6": {
+                    "type": "staticText",
+                    "text": "Mindestzeit: So viele Sekunden bleibt ein Gerät nach dem Einschalten mindestens an, um die Schalter zu schonen (immer mindestens 120). Max. Minuten/Tag: danach ist bis Mitternacht Schluss; leer = unbegrenzt.",
                     "xs": 12
                 },
                 "devices": {
@@ -109,43 +129,43 @@
                         {
                             "type": "objectId",
                             "attr": "id",
-                            "title": "Objekt",
-                            "width": "31%"
+                            "title": "Gerät (Datenpunkt)",
+                            "width": "29%"
                         },
                         {
                             "type": "number",
                             "attr": "priority",
-                            "title": "Nr.",
-                            "width": "7%",
+                            "title": "Reihenfolge",
+                            "width": "8%",
                             "min": 0,
                             "default": 50
                         },
                         {
                             "type": "number",
                             "attr": "verbrauch",
-                            "title": "Leistung (W)",
-                            "width": "10%",
+                            "title": "Leistung (Watt)",
+                            "width": "9%",
                             "min": 1,
                             "default": 1000
                         },
                         {
                             "type": "checkbox",
                             "attr": "freigabe",
-                            "title": "Freigabe",
-                            "width": "6%",
+                            "title": "Nur nach Freigabe",
+                            "width": "7%",
                             "default": false
                         },
                         {
                             "type": "checkbox",
                             "attr": "analog",
-                            "title": "Analog",
-                            "width": "6%",
+                            "title": "Stufenlos",
+                            "width": "7%",
                             "default": false
                         },
                         {
                             "type": "number",
                             "attr": "analog_min",
-                            "title": "Min %",
+                            "title": "Von %",
                             "width": "8%",
                             "min": 0,
                             "max": 100,
@@ -154,7 +174,7 @@
                         {
                             "type": "number",
                             "attr": "analog_max",
-                            "title": "Max %",
+                            "title": "Bis %",
                             "width": "8%",
                             "min": 0,
                             "max": 100,
@@ -163,18 +183,51 @@
                         {
                             "type": "number",
                             "attr": "delay",
-                            "title": "Mindestzeit (s)",
+                            "title": "Mindestzeit (Sek.)",
                             "width": "9%",
                             "min": 0
                         },
                         {
                             "type": "number",
                             "attr": "max_laufzeit",
-                            "title": "Max. min/Tag",
+                            "title": "Max. Minuten/Tag",
                             "width": "10%",
                             "min": 0
                         }
                     ]
+                }
+            }
+        },
+        "_experten": {
+            "type": "panel",
+            "label": "Feinabstimmung",
+            "items": {
+                "_i": {
+                    "type": "staticText",
+                    "text": "Normalerweise hier nichts ändern. Die beiden Werte legen fest, wie schnell der Adapter auf Änderungen reagiert. Man kann es sich wie das Einstellen einer Duschtemperatur vorstellen: Wer zu schnell dreht, landet abwechselnd bei zu heiß und zu kalt. Wer zu langsam dreht, wartet lange.",
+                    "xs": 12
+                },
+                "kp": {
+                    "type": "number",
+                    "label": "Sofortige Reaktion (Kp)",
+                    "min": 0,
+                    "max": 1,
+                    "help": "Standard 0,2. Wie stark sofort auf eine Änderung reagiert wird, z. B. wenn eine Wolke kommt.",
+                    "xs": 12,
+                    "sm": 12,
+                    "md": 6,
+                    "step": 0.01
+                },
+                "ki": {
+                    "type": "number",
+                    "label": "Nachregeln (Ki)",
+                    "min": 0.001,
+                    "max": 0.03,
+                    "help": "Standard 0,01. Wie schnell ein verbleibender Rest ausgeglichen wird. Schwankt die Heizleistung ständig auf und ab: halbieren. Reagiert sie viel zu träge: leicht erhöhen.",
+                    "xs": 12,
+                    "sm": 12,
+                    "md": 6,
+                    "step": 0.001
                 }
             }
         }
