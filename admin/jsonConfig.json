@@ -82,7 +82,7 @@
                 "_i1": {
                     "type": "staticText",
                     "xs": 12,
-                    "text": "Aktiv: wird gesteuert. Nur für Geräte, die auch tagelang aus sein dürfen (keine Kühlgeräte)."
+                    "text": "Aktiv: wird gesteuert, auch unbeaufsichtigt. Nicht für Kühlgeräte, Sauna oder Backofen."
                 },
                 "_i2": {
                     "type": "staticText",
@@ -141,11 +141,6 @@
             "type": "panel",
             "label": "Geräte: Details",
             "items": {
-                "_d1": {
-                    "type": "staticText",
-                    "xs": 12,
-                    "text": "Nur nach Freigabe: startet erst, wenn „…_FREIGABE“ eingeschaltet wurde (Sauna, Backofen)."
-                },
                 "_d2": {
                     "type": "staticText",
                     "xs": 12,
@@ -160,15 +155,8 @@
                             "type": "text",
                             "attr": "id",
                             "title": "Gerät",
-                            "width": "34%",
+                            "width": "43%",
                             "readOnly": true
-                        },
-                        {
-                            "type": "checkbox",
-                            "attr": "freigabe",
-                            "title": "Freigabe",
-                            "width": "9%",
-                            "default": false
                         },
                         {
                             "type": "checkbox",

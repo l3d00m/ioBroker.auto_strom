@@ -3,7 +3,6 @@ import { Datenwaechter, holeEvccState, Messwerte, parseEvccState } from './evcc'
 import { Geraet, GeraetStatus, Gespeichert, Steuerung } from './Steuerung';
 
 const INTERVALL_MS = 20_000; // evcc misst selbst nur alle paar Sekunden neu
-const FREIGABE_MAX_MS = 12 * 3600_000;
 const MIN_MINDESTZEIT_S = 120;
 
 function zahl(wert: unknown, standard: number): number {
@@ -87,7 +86,6 @@ class AutoStrom extends utils.Adapter {
                 max: d.analog ? zahl(d.analog_max, 100) : 100,
                 mindestzeitMs: Math.max(zahl(d.delay, 0), MIN_MINDESTZEIT_S) * 1000,
                 maxLaufzeitMs: zahl(d.max_laufzeit, 0) * 60_000,
-                freigabeNoetig: !!d.freigabe,
             });
         }
         return geraete;
@@ -119,16 +117,6 @@ class AutoStrom extends utils.Adapter {
                 def: true,
             });
             this.subscribeStates(g.id + '_AUTO');
-            if (g.freigabeNoetig) {
-                await zustand(g.id + '_FREIGABE', {
-                    name: 'Freigabe für ' + g.id + ' (gilt einmalig, max. 12 h)',
-                    type: 'boolean',
-                    role: 'switch',
-                    write: true,
-                    def: false,
-                });
-                this.subscribeStates(g.id + '_FREIGABE');
-            }
         }
     }
 
@@ -183,11 +171,9 @@ class AutoStrom extends utils.Adapter {
         for (const g of this.geraete) {
             const { wert, alive } = await this.leseGeraet(g.id);
             const auto = await this.getStateAsync(g.id + '_AUTO');
-            const freigabe = g.freigabeNoetig ? await this.getStateAsync(g.id + '_FREIGABE') : null;
             ergebnis[g.id] = {
                 verfuegbar: alive !== false && wert !== undefined && wert !== null,
                 auto: !auto || auto.val === null || !!auto.val,
-                freigabe: !!freigabe?.val && Date.now() - freigabe.lc < FREIGABE_MAX_MS,
                 wert: g.analog ? zahl(wert, 0) : istAn(wert) ? 100 : 0,
             };
         }
@@ -231,7 +217,6 @@ class AutoStrom extends utils.Adapter {
         if (this.testlauf) return;
 
         await this.setForeignStateAsync(id, g.analog ? Math.max(wert, g.min) : wert > 0);
-        if (g.freigabeNoetig && wert === 0) await this.setStateAsync(id + '_FREIGABE', false, true);
     }
 
     private async schreibeZustaende(): Promise<void> {

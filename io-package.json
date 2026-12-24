@@ -1,8 +1,12 @@
 {
     "common": {
         "name": "auto_strom",
-        "version": "3.0.5",
+        "version": "3.0.6",
         "news": {
+            "3.0.6": {
+                "en": "Removed the manual release option.",
+                "de": "Freigabe entfernt."
+            },
             "3.0.5": {
                 "en": "Device table split into two tabs for better readability.",
                 "de": "Gerätetabelle auf zwei Reiter aufgeteilt, besser lesbar."

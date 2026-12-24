@@ -31,12 +31,11 @@ bekommt eine stufenlos regelbare Heizung.
 
 ### Welche Geräte eignen sich?
 
-| Geeignet                                              | Nur mit "Freigabe" | Nicht geeignet                                |
-| ----------------------------------------------------- | ------------------ | --------------------------------------------- |
-| Zusatzheizungen, Fußbodenheizung, regelbare Heizstäbe | Sauna, Backofen    | Kühlgeräte und alles, was immer Strom braucht |
+- **Geeignet:** Zusatzheizungen, Fußbodenheizung, regelbare Heizstäbe
+- **Nicht geeignet:** Sauna und Backofen (gehen unbeaufsichtigt an), Kühlgeräte und alles, was immer Strom braucht
 
-Faustregel: Darf das Gerät tagelang aus sein, ohne dass etwas passiert? Und darf es unbeaufsichtigt angehen? Nur bei
-zweimal Ja ohne Freigabe aktivieren. Heizgeräte müssen immer frei stehen und dürfen nicht abgedeckt sein.
+Faustregel: Darf das Gerät tagelang aus sein? Und darf es unbeaufsichtigt angehen? Nur bei zweimal Ja aktivieren.
+Heizgeräte müssen immer frei stehen und dürfen nicht abgedeckt sein.
 
 ### Was passiert, wenn ...
 

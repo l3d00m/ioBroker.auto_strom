@@ -4,7 +4,6 @@ export interface ConfigDevice {
     priority: number | string;
     verbrauch: number | string;
     aktiv?: boolean;
-    freigabe?: boolean;
     analog?: boolean | number | null;
     analog_min?: number | string;
     analog_max?: number | string;

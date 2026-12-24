@@ -25,7 +25,6 @@ function geraet(id: string, priority: number, verbrauch: number, extra: Partial<
         max: 100,
         mindestzeitMs: 120_000,
         maxLaufzeitMs: 0,
-        freigabeNoetig: false,
         ...extra,
     };
 }
@@ -48,7 +47,7 @@ class Haus {
         soc = 93,
     ) {
         this.soc = soc;
-        for (const g of geraete) this.status[g.id] = { verfuegbar: true, auto: true, freigabe: false, wert: 0 };
+        for (const g of geraete) this.status[g.id] = { verfuegbar: true, auto: true, wert: 0 };
         this.verzoegert = this.messe();
     }
 
@@ -206,14 +205,11 @@ describe('Steuerung', () => {
         expect(h2.aktionen.length).to.equal(1);
     });
 
-    it('braucht fuer Freigabe-Geraete eine Freigabe', () => {
-        const h = haus([geraet('sauna', 1, 2000, { freigabeNoetig: true })]);
-        h.takte(40);
-        expect(h.aktionen).to.deep.equal([]);
-        h.status.sauna.freigabe = true;
+    it('schaltet aus, wenn die Automatik ausgeschaltet wird', () => {
+        const h = haus([geraet('d1', 1, 2000)]);
         h.takte(40);
         expect(h.last()).to.equal(2000);
-        h.status.sauna.freigabe = false;
+        h.status.d1.auto = false;
         h.takte(1);
         expect(h.last()).to.equal(0);
     });

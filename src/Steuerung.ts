@@ -15,14 +15,12 @@ export interface Geraet {
     mindestzeitMs: number;
     /** 0 = unbegrenzt */
     maxLaufzeitMs: number;
-    freigabeNoetig: boolean;
 }
 
 /** Aktueller Zustand aus ioBroker. wert: 0-100 %, digitale Geraete 0 oder 100 */
 export interface GeraetStatus {
     verfuegbar: boolean;
     auto: boolean;
-    freigabe: boolean;
     wert: number;
 }
 
@@ -228,7 +226,6 @@ export class Steuerung {
 
     private ausGrund(g: Geraet, st: GeraetStatus | undefined): string {
         if (st && !st.auto) return 'Automatik ausgeschaltet';
-        if (st && g.freigabeNoetig && !st.freigabe) return 'Freigabe entzogen';
         if (g.maxLaufzeitMs > 0 && (this.laufzeit[g.id] || 0) >= g.maxLaufzeitMs) return 'Tageslaufzeit erreicht';
         return '';
     }
