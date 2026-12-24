@@ -1,8 +1,12 @@
 {
     "common": {
         "name": "auto_strom",
-        "version": "3.0.1",
+        "version": "3.0.2",
         "news": {
+            "3.0.2": {
+                "en": "Shorter texts on the settings page.",
+                "de": "Kürzere Texte auf der Einstellungsseite."
+            },
             "3.0.1": {
                 "en": "Settings page and manual rewritten in plain language.",
                 "de": "Einstellungsseite und Anleitung verständlich neu geschrieben."

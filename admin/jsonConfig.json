@@ -8,13 +8,12 @@
             "items": {
                 "_i": {
                     "type": "staticText",
-                    "text": "Dieser Adapter schaltet Heizungen ein, wenn Solarstrom übrig ist. Zuerst wird die Hausbatterie geladen, erst danach laufen die Heizungen. Die Standardwerte passen für den Anfang: nur die evcc-Adresse eintragen und im Reiter „Geräte“ etwas aktivieren.",
+                    "text": "Schaltet Heizungen ein, wenn die Batterie voll genug ist und Solarstrom übrig bleibt.",
                     "xs": 12
                 },
                 "testlauf": {
                     "type": "checkbox",
-                    "label": "Testlauf: nur ins Protokoll schreiben, nichts wirklich schalten",
-                    "help": "Zum gefahrlosen Ausprobieren. Haken erst entfernen, wenn die Einträge „[Testlauf] …“ im Protokoll sinnvoll aussehen.",
+                    "label": "Testlauf: nur protokollieren, nichts schalten",
                     "default": true,
                     "xs": 12
                 },
@@ -22,48 +21,35 @@
                     "type": "text",
                     "label": "Adresse von evcc",
                     "placeholder": "http://evcc.local:7070",
-                    "help": "Von dort kommen die Werte für Solar, Batterie und Netz.",
                     "xs": 12,
                     "md": 6
                 },
-                "_h1": {
-                    "type": "header",
-                    "text": "Wann dürfen Heizungen laufen?",
-                    "size": 4,
-                    "xs": 12
-                },
                 "start_soc": {
                     "type": "number",
-                    "label": "Ab welchem Batteriestand? (%)",
+                    "label": "Start ab Batteriestand (%)",
                     "min": 0,
                     "max": 100,
-                    "help": "Standard 90. Höher = mehr Strom für den Abend, Heizungen laufen seltener. Ausgeschaltet wird erst 3 % darunter, damit nicht ständig hin und her geschaltet wird.",
+                    "help": "Darunter wird zuerst die Batterie geladen",
                     "xs": 12,
                     "sm": 12,
                     "md": 6
                 },
                 "min_pv": {
                     "type": "number",
-                    "label": "Wie viel Solarleistung mindestens? (Watt)",
+                    "label": "Mindest-Solarleistung (Watt)",
                     "min": 0,
                     "max": 100000,
-                    "help": "Standard 500. Liefert die Solaranlage weniger, bleibt alles aus, z. B. nachts.",
+                    "help": "Bei weniger Sonne bleibt alles aus",
                     "xs": 12,
                     "sm": 12,
                     "md": 6
-                },
-                "_h2": {
-                    "type": "header",
-                    "text": "Wie viel Strom dürfen sie nehmen?",
-                    "size": 4,
-                    "xs": 12
                 },
                 "reserve": {
                     "type": "number",
                     "label": "Sicherheitsabstand (Watt)",
                     "min": 0,
                     "max": 10000,
-                    "help": "Standard 100. So viel Überschuss bleibt immer übrig und lädt weiter die Batterie. Höher = vorsichtiger.",
+                    "help": "So viel Überschuss bleibt immer übrig",
                     "xs": 12,
                     "sm": 12,
                     "md": 6
@@ -73,7 +59,7 @@
                     "label": "Batterie gilt als voll ab (%)",
                     "min": 0,
                     "max": 101,
-                    "help": "Standard 97. Ist die Batterie voll, drosseln die Wechselrichter die Solaranlage. Der Adapter erhöht dann langsam den Verbrauch, bis die Batterie leicht entlädt (ca. 300 Watt). So wird sonst verschenkter Solarstrom genutzt. 101 = nie.",
+                    "help": "Dann wird sonst gedrosselter Solarstrom genutzt",
                     "xs": 12,
                     "sm": 12,
                     "md": 6
@@ -86,33 +72,23 @@
             "items": {
                 "_i1": {
                     "type": "staticText",
-                    "text": "Aktiv: Nur Geräte mit diesem Haken werden gesteuert. Alle anderen fasst der Adapter nie an. Geeignet ist alles, was problemlos stunden- oder tagelang aus sein darf, z. B. Zusatzheizungen. Nicht geeignet: Kühlgeräte und alles, was dauerhaft Strom braucht.",
-                    "xs": 12
+                    "xs": 12,
+                    "text": "Aktiv: wird gesteuert. Nur für Geräte, die auch tagelang aus sein dürfen (keine Kühlgeräte)."
                 },
                 "_i2": {
                     "type": "staticText",
-                    "text": "Reihenfolge: Die kleinste Zahl geht zuerst an und zuletzt wieder aus.",
-                    "xs": 12
+                    "xs": 12,
+                    "text": "Reihenfolge: kleinste Zahl geht zuerst an und zuletzt aus."
                 },
                 "_i3": {
                     "type": "staticText",
-                    "text": "Leistung: Verbrauch in Watt, wenn das Gerät voll läuft (steht meist auf dem Typenschild).",
-                    "xs": 12
+                    "xs": 12,
+                    "text": "Nur nach Freigabe: startet erst, wenn „…_FREIGABE“ eingeschaltet wurde (Sauna, Backofen)."
                 },
                 "_i4": {
                     "type": "staticText",
-                    "text": "Nur nach Freigabe: Für Geräte, bei denen vorher jemand nachsehen muss, z. B. Sauna oder Backofen. Sie starten nur, wenn vorher der Datenpunkt „…_FREIGABE“ eingeschaltet wurde. Die Freigabe gilt für einen Lauf und höchstens 12 Stunden.",
-                    "xs": 12
-                },
-                "_i5": {
-                    "type": "staticText",
-                    "text": "Stufenlos: Haken setzen, wenn sich das Gerät von 0 bis 100 % regeln lässt (Dimmer). Ohne Haken kennt es nur Ein und Aus. „Von %“ und „Bis %“ begrenzen den Bereich.",
-                    "xs": 12
-                },
-                "_i6": {
-                    "type": "staticText",
-                    "text": "Mindestzeit: So viele Sekunden bleibt ein Gerät nach dem Einschalten mindestens an, um die Schalter zu schonen (immer mindestens 120). Max. Minuten/Tag: danach ist bis Mitternacht Schluss; leer = unbegrenzt.",
-                    "xs": 12
+                    "xs": 12,
+                    "text": "Stufenlos: für regelbare Geräte (0–100 %)."
                 },
                 "devices": {
                     "type": "table",
@@ -204,7 +180,7 @@
             "items": {
                 "_i": {
                     "type": "staticText",
-                    "text": "Normalerweise hier nichts ändern. Die beiden Werte legen fest, wie schnell der Adapter auf Änderungen reagiert. Man kann es sich wie das Einstellen einer Duschtemperatur vorstellen: Wer zu schnell dreht, landet abwechselnd bei zu heiß und zu kalt. Wer zu langsam dreht, wartet lange.",
+                    "text": "Normalerweise nichts ändern.",
                     "xs": 12
                 },
                 "kp": {
@@ -212,7 +188,7 @@
                     "label": "Sofortige Reaktion (Kp)",
                     "min": 0,
                     "max": 1,
-                    "help": "Standard 0,2. Wie stark sofort auf eine Änderung reagiert wird, z. B. wenn eine Wolke kommt.",
+                    "help": "Standard 0,2. Höher = reagiert stärker",
                     "xs": 12,
                     "sm": 12,
                     "md": 6,
@@ -223,7 +199,7 @@
                     "label": "Nachregeln (Ki)",
                     "min": 0.001,
                     "max": 0.03,
-                    "help": "Standard 0,01. Wie schnell ein verbleibender Rest ausgeglichen wird. Schwankt die Heizleistung ständig auf und ab: halbieren. Reagiert sie viel zu träge: leicht erhöhen.",
+                    "help": "Standard 0,01. Schwankt die Leistung ständig: halbieren",
                     "xs": 12,
                     "sm": 12,
                     "md": 6,
