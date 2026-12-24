@@ -11,6 +11,15 @@
                     "text": "Schaltet Heizungen ein, wenn die Batterie voll genug ist und Solarstrom übrig bleibt.",
                     "xs": 12
                 },
+                "_status": {
+                    "type": "state",
+                    "label": "Status",
+                    "oid": "STATUS",
+                    "control": "text",
+                    "addColon": true,
+                    "narrow": true,
+                    "xs": 12
+                },
                 "testlauf": {
                     "type": "checkbox",
                     "label": "Testlauf: nur protokollieren, nichts schalten",
@@ -89,6 +98,15 @@
                     "type": "staticText",
                     "xs": 12,
                     "text": "Stufenlos: für regelbare Geräte (0–100 %)."
+                },
+                "_zustand": {
+                    "type": "state",
+                    "label": "Erreichbarkeit",
+                    "oid": "GERAETE",
+                    "control": "text",
+                    "addColon": true,
+                    "narrow": true,
+                    "xs": 12
                 },
                 "devices": {
                     "type": "table",

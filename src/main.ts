@@ -23,6 +23,7 @@ class AutoStrom extends utils.Adapter {
     private beendet = false;
     private testlauf = true;
     private letzterStatus = '';
+    private letzteGeraeteliste = '';
 
     public constructor(options: Partial<utils.AdapterOptions> = {}) {
         super({ ...options, name: 'auto_strom' });
@@ -104,6 +105,7 @@ class AutoStrom extends utils.Adapter {
         await zustand('USED_POWER_W', { name: 'Genutzte Leistung für evcc (aux-Zähler)', unit: 'W' });
         await zustand('BUDGET', { name: 'Ausgang des PI-Reglers', unit: 'W' });
         await zustand('STATUS', { name: 'Status der Regelung', type: 'string', role: 'text' });
+        await zustand('GERAETE', { name: 'Zustand der aktiven Geräte', type: 'string', role: 'text' });
         await zustand('GESPEICHERT', { name: 'Interner Zustand', type: 'string', role: 'json' });
 
         for (const g of this.geraete) {
@@ -169,6 +171,7 @@ class AutoStrom extends utils.Adapter {
             if (this.beendet) return;
             const aktionen = this.steuerung.tick(Date.now(), urteil === 'ok' ? mess : null, status);
             for (const a of aktionen) await this.schalte(a.id, a.wert, a.grund);
+            await this.schreibeGeraeteliste(status);
         }
         await this.schreibeZustaende();
     }
@@ -196,6 +199,22 @@ class AutoStrom extends utils.Adapter {
             };
         }
         return ergebnis;
+    }
+
+    /** Kurze Übersicht für die Einstellungsseite */
+    private async schreibeGeraeteliste(status: Record<string, GeraetStatus>): Promise<void> {
+        const eigene = this.steuerung.speichern().eigene;
+        const liste = this.geraete.map((g) => {
+            const st = status[g.id];
+            let text = 'online';
+            if (!st.verfuegbar) text = 'OFFLINE';
+            else if (!eigene[g.id] && st.wert > (g.analog ? g.min : 0)) text = 'online, von Hand an';
+            return `${g.id.replace(/^[^.]+\.\d+\./, '')}: ${text}`;
+        });
+        const neu = liste.join(' | ') || 'keine aktiven Geräte';
+        if (neu === this.letzteGeraeteliste) return;
+        this.letzteGeraeteliste = neu;
+        await this.setStateAsync('GERAETE', neu, true);
     }
 
     private async schalte(id: string, wert: number, grund: string): Promise<void> {

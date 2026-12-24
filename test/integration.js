@@ -42,6 +42,10 @@ tests.integration(path.join(__dirname, '..'), {
                 for (let i = 0; i < 80 && !(await harness.states.getStateAsync(HEIZUNG)).val; i++) await pause(1000);
                 assert.ok((await harness.states.getStateAsync(HEIZUNG)).val > 0, 'Heizung wurde nicht eingeschaltet');
                 await pause(500);
+                assert.strictEqual(
+                    (await harness.states.getStateAsync('auto_strom.0.GERAETE')).val,
+                    'test.Heizung: online',
+                );
                 assert.ok((await harness.states.getStateAsync('auto_strom.0.USED_POWER_W')).val > 0);
                 await harness.stopAdapter();
                 assert.strictEqual((await harness.states.getStateAsync(HEIZUNG)).val, 0);
