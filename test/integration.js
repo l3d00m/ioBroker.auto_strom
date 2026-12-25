@@ -55,7 +55,7 @@ tests.integration(path.join(__dirname, '..'), {
                 await pause(500);
                 assert.strictEqual(
                     (await harness.states.getStateAsync(`auto_strom.0.${HEIZUNG}_ZUSTAND`)).val,
-                    'unbekannt',
+                    '⚪ aus',
                 );
                 assert.ok((await harness.states.getStateAsync('auto_strom.0.USED_POWER_W')).val > 0);
                 await harness.stopAdapter();

@@ -1,8 +1,12 @@
 {
     "common": {
         "name": "auto_strom",
-        "version": "3.5.1",
+        "version": "3.5.2",
         "news": {
+            "3.5.2": {
+                "en": "Detects whether Shelly devices are online. Device state with coloured dots.",
+                "de": "Erkennt, ob Shelly-Geräte online sind. Zustand der Geräte mit farbigen Punkten."
+            },
             "3.5.1": {
                 "en": "Settings page: one device table with names and arrows in each row.",
                 "de": "Einstellungsseite: eine Gerätetabelle mit Namen, Pfeile direkt in der Zeile."

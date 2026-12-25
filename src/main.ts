@@ -1,6 +1,6 @@
 import * as utils from '@iobroker/adapter-core';
 import { setTimeout as pause } from 'timers/promises';
-import { geraetename, Namensquelle } from './anzeige';
+import { geraetename, Namensquelle, onlineIds, zustandstext } from './anzeige';
 import { Datenwaechter, holeEvccState, Messwerte, parseEvccState } from './evcc';
 import { Lernergebnis, SCHNELL_NACHHER_MS, SCHNELL_VORHER_MS } from './Leistungslerner';
 import { parseAdresse, Schnellzaehler } from './Schnellzaehler';
@@ -272,11 +272,11 @@ class AutoStrom extends utils.Adapter {
 
     private async leseGeraet(id: string): Promise<Ablesung> {
         try {
-            const [state, alive] = await Promise.all([
-                this.getForeignStateAsync(id),
-                this.getForeignStateAsync(id.substring(0, id.lastIndexOf('.') + 1) + 'alive'),
-            ]);
-            return { wert: state?.val, alive: alive ? !!alive.val : null, ack: !!state?.ack };
+            const [state, ...meldungen] = await Promise.all(
+                [id, ...onlineIds(id)].map((i) => this.getForeignStateAsync(i)),
+            );
+            const online = meldungen.find((m) => m);
+            return { wert: state?.val, alive: online ? !!online.val : null, ack: !!state?.ack };
         } catch (err) {
             this.log.debug(`${id} nicht lesbar: ${String(err)}`);
             return { wert: undefined, alive: null, ack: false };
@@ -302,11 +302,7 @@ class AutoStrom extends utils.Adapter {
     private async schreibeZustandsspalte(ablesungen: Record<string, Ablesung>): Promise<void> {
         for (const d of this.config.devices || []) {
             const { wert, alive } = ablesungen[d.id];
-            let text = 'online';
-            if (wert === undefined || wert === null) text = 'nicht gefunden';
-            else if (alive === false) text = 'OFFLINE';
-            else if (alive === null) text = 'unbekannt';
-            if (alive !== false && (d.analog ? zahl(wert, 0) > 0 : istAn(wert))) text += ', an';
+            let text = zustandstext(wert, alive, d.analog ? zahl(wert, 0) > 0 : istAn(wert));
             const watt = this.steuerung.gemessen(d.id);
             if (watt !== null) text += `, ${watt} W gemessen`;
             await this.schreibeWennNeu(d.id + '_ZUSTAND', text);

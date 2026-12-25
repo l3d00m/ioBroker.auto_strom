@@ -21,3 +21,17 @@ export function geraetename(id: string, objekte: (Namensquelle | null | undefine
     const geraet = objekte.slice(1).find((o) => o?.type === 'device');
     return kuerze(objekte[0]?.name) || kuerze(geraet?.name) || id;
 }
+
+/** Datenpunkte, an denen ein Geraet melden kann, ob es erreichbar ist */
+export function onlineIds(id: string): string[] {
+    const teile = id.split('.');
+    // neben dem Datenpunkt (sonoff) oder direkt am Geraet (shelly)
+    return [[...teile.slice(0, -1), 'alive'].join('.'), [...teile.slice(0, 3), 'online'].join('.')];
+}
+
+/** online = null, wenn das Geraet es nicht meldet */
+export function zustandstext(wert: unknown, online: boolean | null, an: boolean): string {
+    if (wert === undefined || wert === null) return '🟠 nicht gefunden';
+    if (online === false) return '🔴 offline';
+    return an ? '🟢 an' : '⚪ aus';
+}

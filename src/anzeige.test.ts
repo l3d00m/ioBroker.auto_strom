@@ -1,5 +1,5 @@
 import { expect } from 'chai';
-import { geraetename } from './anzeige';
+import { geraetename, onlineIds, zustandstext } from './anzeige';
 
 describe('Anzeige', () => {
     it('kuerzt den Namen des Datenpunkts', () => {
@@ -19,5 +19,16 @@ describe('Anzeige', () => {
         expect(geraetename('x.0.y', [...ebenen, { type: 'device', name: 'Heizstab' }])).to.equal('Heizstab');
         expect(geraetename('x.0.y', [...ebenen, null])).to.equal('x.0.y');
         expect(geraetename('x.0.y', [undefined])).to.equal('x.0.y');
+    });
+
+    it('kennt die Online-Meldung neben dem Datenpunkt und am Geraet', () => {
+        expect(onlineIds('a.0.geraet.kanal.Switch')).to.deep.equal(['a.0.geraet.kanal.alive', 'a.0.geraet.online']);
+    });
+
+    it('beschreibt den Zustand', () => {
+        expect(zustandstext(true, true, true)).to.equal('🟢 an');
+        expect(zustandstext(false, null, false)).to.equal('⚪ aus');
+        expect(zustandstext(true, false, true)).to.equal('🔴 offline');
+        expect(zustandstext(null, null, false)).to.equal('🟠 nicht gefunden');
     });
 });
