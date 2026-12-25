@@ -4,6 +4,7 @@ const assert = require('assert');
 const { tests } = require('@iobroker/testing');
 
 const HEIZUNG = '0_userdata.0.test.Heizung';
+const ZAEHLER = '0_userdata.0.test.Hauszaehler';
 const pause = (ms) => new Promise((r) => setTimeout(r, ms));
 
 tests.integration(path.join(__dirname, '..'), {
@@ -31,11 +32,18 @@ tests.integration(path.join(__dirname, '..'), {
                     native: {},
                 });
                 await harness.states.setStateAsync(HEIZUNG, { val: 0, ack: true });
+                await harness.objects.setObjectAsync(ZAEHLER, {
+                    type: 'state',
+                    common: { name: 'Zaehler', type: 'number', role: 'value.power', read: true, write: false },
+                    native: {},
+                });
+                await harness.states.setStateAsync(ZAEHLER, { val: 1000, ack: true });
                 await harness.changeAdapterConfig('auto_strom', {
                     native: {
                         evcc_url: `http://127.0.0.1:${server.address().port}`,
+                        hauszaehler: ZAEHLER,
                         testlauf: false,
-                        devices: [{ id: HEIZUNG, priority: 1, verbrauch: 3000, analog: true, aktiv: true }],
+                        devices: [{ id: HEIZUNG, verbrauch: 3000, analog: true, aktiv: true }],
                     },
                 });
                 await harness.startAdapterAndWait();

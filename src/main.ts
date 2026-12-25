@@ -22,6 +22,8 @@ class AutoStrom extends utils.Adapter {
     private beendet = false;
     private testlauf = true;
     private letzterStatus = '';
+    /** Fehlende Pflichtangabe, dann wird nicht geregelt */
+    private konfigFehler = '';
     private readonly zustaende: Record<string, string> = {};
 
     public constructor(options: Partial<utils.AdapterOptions> = {}) {
@@ -58,10 +60,19 @@ class AutoStrom extends utils.Adapter {
         this.log.info(
             `${this.geraete.length} aktive Geräte, ${this.testlauf ? 'TESTLAUF (es wird nichts geschaltet)' : 'Regelung aktiv'}`,
         );
-        if (!this.config.evcc_url) {
-            this.log.error('Keine evcc-Adresse eingestellt, Regelung inaktiv');
-        }
+        if (!this.config.evcc_url) this.konfigFehler = 'Keine evcc-Adresse eingestellt';
+        else if (!this.config.hauszaehler) this.konfigFehler = 'Kein Zähler für den Hausverbrauch eingestellt';
+        if (this.konfigFehler) this.log.error(this.konfigFehler + ', Regelung inaktiv');
+        else await this.starteHauszaehler();
         await this.schleife();
+    }
+
+    private async starteHauszaehler(): Promise<void> {
+        const wert = await this.getForeignStateAsync(this.config.hauszaehler);
+        if (typeof wert?.val !== 'number') {
+            this.log.warn('Der Zähler für den Hausverbrauch liefert keine Zahl, Leistungen werden nicht gelernt');
+        }
+        await this.subscribeForeignStatesAsync(this.config.hauszaehler);
     }
 
     private leseGeraete(): Geraet[] {
@@ -131,6 +142,10 @@ class AutoStrom extends utils.Adapter {
     }
 
     private async onStateChange(id: string, state: ioBroker.State | null | undefined): Promise<void> {
+        if (id === this.config.hauszaehler) {
+            if (typeof state?.val === 'number') this.steuerung?.hausverbrauch(state.ts, state.val);
+            return;
+        }
         // Eingaben des Benutzers bestaetigen
         if (state && !state.ack) await this.setForeignStateAsync(id, state.val, true);
     }
@@ -147,13 +162,14 @@ class AutoStrom extends utils.Adapter {
     }
 
     private async regle(): Promise<void> {
-        if (!this.config.evcc_url) return;
         let mess: Messwerte | null = null;
-        try {
-            mess = parseEvccState(await holeEvccState(this.config.evcc_url));
-            if (!mess) this.log.debug('evcc-Daten unvollständig');
-        } catch (err) {
-            this.log.debug('evcc nicht erreichbar: ' + String(err));
+        if (!this.konfigFehler) {
+            try {
+                mess = parseEvccState(await holeEvccState(this.config.evcc_url));
+                if (!mess) this.log.debug('evcc-Daten unvollständig');
+            } catch (err) {
+                this.log.debug('evcc nicht erreichbar: ' + String(err));
+            }
         }
 
         const urteil = this.waechter.pruefe(mess, Date.now());
@@ -161,9 +177,15 @@ class AutoStrom extends utils.Adapter {
             const status = await this.leseStatus();
             if (this.beendet) return;
             const aktionen = this.steuerung.tick(Date.now(), urteil === 'ok' ? mess : null, status);
+            this.meldeLernergebnis();
             for (const a of aktionen) await this.schalte(a.id, a.wert, a.grund);
         }
         await this.schreibeZustaende();
+    }
+
+    private meldeLernergebnis(): void {
+        const e = this.steuerung.lernergebnis;
+        if (e) this.log.info(e.watt ? `${e.id}: ${e.watt} W gemessen` : `${e.id}: zieht gerade keinen Strom`);
     }
 
     private async leseStatus(): Promise<Record<string, GeraetStatus>> {
@@ -189,6 +211,8 @@ class AutoStrom extends utils.Adapter {
             else if (alive === false) text = 'OFFLINE';
             else if (alive === null) text = 'unbekannt';
             if (alive !== false && (d.analog ? zahl(wert, 0) > 0 : istAn(wert))) text += ', an';
+            const watt = this.steuerung.gemessen(d.id);
+            if (watt !== null) text += `, ${watt} W gemessen`;
             if (this.zustaende[d.id] === text) continue;
             this.zustaende[d.id] = text;
             await this.setStateAsync(d.id + '_ZUSTAND', text, true);
@@ -225,8 +249,9 @@ class AutoStrom extends utils.Adapter {
         // Laeuft ab, falls der Adapter abstuerzt: evcc darf dann nicht weiter mit dieser Leistung rechnen
         await this.setStateAsync('USED_POWER_W', { val: leistung, ack: true, expire: 120 });
         await this.setStateAsync('BUDGET', this.steuerung.budget, true);
-        if (this.steuerung.status !== this.letzterStatus) {
-            this.letzterStatus = this.steuerung.status;
+        const status = this.konfigFehler || this.steuerung.status;
+        if (status !== this.letzterStatus) {
+            this.letzterStatus = status;
             await this.setStateAsync('STATUS', this.letzterStatus, true);
         }
         if (!this.testlauf) await this.setStateAsync('GESPEICHERT', JSON.stringify(this.steuerung.speichern()), true);

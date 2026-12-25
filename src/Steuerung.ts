@@ -1,11 +1,12 @@
 import { Messwerte } from './evcc';
+import { Leistungslerner, Lernergebnis } from './Leistungslerner';
 import { PiRegler } from './PiRegler';
 
 export interface Geraet {
     id: string;
-    /** Niedrige Nummer = wird zuerst ein- und zuletzt ausgeschaltet */
+    /** Platz in der Liste: niedrige Nummer = wird zuerst ein- und zuletzt ausgeschaltet */
     priority: number;
-    /** Leistung bei 100 % in W */
+    /** Eingestellte Leistung bei 100 % in W */
     verbrauch: number;
     analog: boolean;
     /** Regelgrenzen in Prozent (nur analog) */
@@ -57,6 +58,8 @@ export interface Gespeichert {
     sperren: Record<string, number>;
     laufzeit: Record<string, number>;
     tag: string;
+    /** Gemessene Leistungen digitaler Geraete in W */
+    gelernt?: Record<string, number[]>;
 }
 
 const SOC_HYSTERESE = 3;
@@ -82,6 +85,7 @@ const BESTAETIGUNG = 30_000;
 
 export class Steuerung {
     private readonly pi: PiRegler;
+    private readonly lerner: Leistungslerner;
     private readonly geraete: Geraet[];
     private eigene: Record<string, Eigenes> = {};
     private sperren: Record<string, number> = {};
@@ -95,6 +99,8 @@ export class Steuerung {
     private netzbezugMessungen = 0;
     status = 'Start';
     budget = 0;
+    /** Ergebnis der letzten Leistungsmessung, nur in dem Schritt gesetzt, in dem sie fertig wurde */
+    lernergebnis: Lernergebnis | null = null;
 
     constructor(
         geraete: Geraet[],
@@ -103,6 +109,7 @@ export class Steuerung {
     ) {
         this.geraete = geraete.slice().sort((a, b) => a.priority - b.priority);
         this.pi = new PiRegler(cfg.kp, cfg.ki);
+        this.lerner = new Leistungslerner(gespeichert?.gelernt);
         if (gespeichert) {
             this.eigene = gespeichert.eigene || {};
             this.sperren = gespeichert.sperren || {};
@@ -113,16 +120,50 @@ export class Steuerung {
     }
 
     speichern(): Gespeichert {
-        return { eigene: this.eigene, sperren: this.sperren, laufzeit: this.laufzeit, tag: this.tag };
+        return {
+            eigene: this.eigene,
+            sperren: this.sperren,
+            laufzeit: this.laufzeit,
+            tag: this.tag,
+            gelernt: this.lerner.speichern(),
+        };
     }
 
-    /** Summe der von uns eingeschalteten Leistung (Nennwerte) in W */
+    /** Neuer Wert des Hauszaehlers in W */
+    hausverbrauch(ts: number, watt: number): void {
+        this.lerner.messwert(ts, watt);
+    }
+
+    /** Gelernte Leistung eines digitalen Geraets, null = noch nicht bekannt */
+    gemessen(id: string): number | null {
+        const g = this.geraete.find((x) => x.id === id);
+        return g && !g.analog ? this.lerner.gemessen(id, g.verbrauch) : null;
+    }
+
+    /** Leistung bei 100 % in W: gelernt, sonst eingestellt */
+    private watt(g: Geraet): number {
+        return g.analog ? g.verbrauch : this.lerner.watt(g.id, g.verbrauch);
+    }
+
+    /** Summe der von uns eingeschalteten Leistung in W */
     leistung(): number {
-        return this.geraete.reduce((sum, g) => sum + (g.verbrauch * (this.eigene[g.id]?.wert ?? 0)) / 100, 0);
+        return this.geraete.reduce((sum, g) => sum + (this.watt(g) * (this.eigene[g.id]?.wert ?? 0)) / 100, 0);
     }
 
     /** Ein Regelschritt. mess = null bedeutet: keine verlaesslichen Daten. */
     tick(jetzt: number, mess: Messwerte | null, status: Record<string, GeraetStatus>): Aktion[] {
+        this.lernergebnis = this.lerner.auswerten(jetzt);
+        const aktionen = this.regle(jetzt, mess, status);
+        if (aktionen.length && !this.cfg.testlauf) {
+            // Nur ein einzelner Schaltvorgang laesst sich im Hausverbrauch eindeutig zuordnen
+            const g = aktionen.length === 1 && this.geraete.find((x) => x.id === aktionen[0].id);
+            if (g && !g.analog) this.lerner.geschaltet(jetzt, g.id, g.verbrauch, aktionen[0].wert > 0);
+            else this.lerner.verwerfen();
+        }
+        return aktionen;
+    }
+
+    private regle(jetzt: number, mess: Messwerte | null, status: Record<string, GeraetStatus>): Aktion[] {
         const dtMs = this.letzterTick === null ? 0 : Math.min(Math.max(jetzt - this.letzterTick, 0), 60_000);
         this.letzterTick = jetzt;
         this.zaehleLaufzeit(jetzt, dtMs);
@@ -164,7 +205,7 @@ export class Steuerung {
 
         const maxLeistung = this.geraete
             .filter((g) => this.eigene[g.id] || this.darfEin(jetzt, g, status[g.id]))
-            .reduce((sum, g) => sum + (g.verbrauch * g.max) / 100, 0);
+            .reduce((sum, g) => sum + (this.watt(g) * g.max) / 100, 0);
         const min = Math.max(0, ist + Math.min(abweichung, 0));
         const max = Math.max(min, Math.min(maxLeistung, suche ? Infinity : ist + Math.max(abweichung, 0)));
         this.budget = Math.round(this.pi.schritt(abweichung, dtMs / 1000, min, max));
@@ -195,13 +236,13 @@ export class Steuerung {
         const frei = (g: Geraet): number => {
             const wert = this.freiFuer(jetzt, g, abweichung, status);
             // Volle Batterie: der Ueberschuss ist nicht messbar, also ausprobieren
-            return suche && wert >= 0 ? Math.max(wert, g.verbrauch) : wert;
+            return suche && wert >= 0 ? Math.max(wert, this.watt(g)) : wert;
         };
         // Ohne stufenlose Geraete reicht die halbe Leistung, die Batterie gleicht aus
-        const reicht = (g: Geraet): boolean => frei(g) >= g.verbrauch * (hatAnalog ? 1 : 0.5);
+        const reicht = (g: Geraet): boolean => frei(g) >= this.watt(g) * (hatAnalog ? 1 : 0.5);
         const naechstes = offene.find(reicht);
 
-        const mangel = letztes ? Math.max(this.freiFuer(jetzt, letztes, abweichung, status), -letztes.verbrauch) : 0;
+        const mangel = letztes ? Math.max(this.freiFuer(jetzt, letztes, abweichung, status), -this.watt(letztes)) : 0;
         const kandidat = naechstes ?? offene[0];
         // Ein Fehlbetrag zaehlt immer zuerst. Altes Guthaben verzoegert das Ausschalten nicht.
         const leistung = mangel < 0 || !kandidat ? mangel : frei(kandidat);
@@ -229,7 +270,7 @@ export class Steuerung {
         return this.geraete.reduce((frei, a, i) => {
             if (!a.analog || !this.nutzbar(jetzt, a, status)) return frei;
             const wert = this.eigene[a.id]?.wert ?? 0;
-            return frei + (a.verbrauch * (i > platz ? wert : wert - a.max)) / 100;
+            return frei + (this.watt(a) * (i > platz ? wert : wert - a.max)) / 100;
         }, abweichung);
     }
 
@@ -247,17 +288,17 @@ export class Steuerung {
     ): void {
         // Digitale und nicht erreichbare Geraete laufen unveraendert weiter
         const fest = this.geraete.filter((g) => !g.analog || !status[g.id]?.verfuegbar);
-        let rest = fest.reduce((r, g) => r - (g.verbrauch * (this.eigene[g.id]?.wert ?? 0)) / 100, budget);
+        let rest = fest.reduce((r, g) => r - (this.watt(g) * (this.eigene[g.id]?.wert ?? 0)) / 100, budget);
         for (const g of this.geraete) {
             const eigen = this.eigene[g.id];
             if (!g.analog || !this.nutzbar(jetzt, g, status)) continue;
 
-            let ziel = Math.min(g.max, Math.floor((Math.max(rest, 0) * 100) / g.verbrauch));
+            let ziel = Math.min(g.max, Math.floor((Math.max(rest, 0) * 100) / this.watt(g)));
             if (ziel < Math.max(g.min, 1)) ziel = 0;
             // Kleinstaenderungen nicht senden
             if (eigen && ziel > 0 && ziel !== g.max && Math.abs(ziel - eigen.wert) < 2) ziel = eigen.wert;
 
-            rest -= (g.verbrauch * ziel) / 100;
+            rest -= (this.watt(g) * ziel) / 100;
             if (ziel === (eigen?.wert ?? 0)) continue;
             this.setze(jetzt, g, ziel, ziel ? `Budget ${budget} W` : 'zu wenig Leistung', status, aktionen);
         }

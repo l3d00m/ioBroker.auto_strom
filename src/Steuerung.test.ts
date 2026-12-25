@@ -355,6 +355,31 @@ describe('Energiekonto (digitale Geraete)', () => {
     });
 });
 
+describe('Gelernte Leistung', () => {
+    it('rechnet nach drei Schaltvorgaengen mit der echten Leistung, auch nach einem Neustart', () => {
+        const g = [geraet('d1', 1, 2000)];
+        const h = haus(g);
+        const echt = 1200;
+        // Zaehler alle 2 s, das Haus rechnet mit der eingestellten Leistung
+        const zaehle = (): void => {
+            for (let s = 2; s <= 20; s += 2) {
+                h.st.hausverbrauch(h.jetzt + s * 1000, 1000 + (h.status.d1.wert / 100) * echt);
+            }
+        };
+        const ergebnisse: number[] = [];
+        for (let i = 0; i < 270; i++) {
+            h.pvMoeglich = i % 90 < 45 ? 5000 : 1500;
+            zaehle();
+            h.takte(1);
+            if (h.st.lernergebnis) ergebnisse.push(h.st.lernergebnis.watt);
+        }
+        expect(ergebnisse.length).to.be.at.least(3);
+        expect(h.st.gemessen('d1')).to.equal(echt);
+        const neu = new Steuerung(g, CFG, JSON.parse(JSON.stringify(h.st.speichern())) as Gespeichert);
+        expect(neu.gemessen('d1')).to.equal(echt);
+    });
+});
+
 describe('Volle Batterie', () => {
     /** Batterie 50 kWh, deren Ladestand sich aus der Leistung ergibt */
     function simuliere(h: Haus, takte: number): { minSoc: number; verschenkt: number } {

@@ -33,6 +33,16 @@
                     "xs": 12,
                     "md": 6
                 },
+                "hauszaehler": {
+                    "type": "objectId",
+                    "label": "Zähler für den Hausverbrauch (Watt)",
+                    "help": "Pflicht. Damit wird gemessen, wie viel ein Gerät wirklich verbraucht",
+                    "validator": "!!data.hauszaehler",
+                    "validatorErrorText": "Bitte einen Zähler auswählen",
+                    "validatorNoSaveOnError": true,
+                    "xs": 12,
+                    "md": 6
+                },
                 "start_soc": {
                     "type": "number",
                     "label": "Start ab Batteriestand (%)",

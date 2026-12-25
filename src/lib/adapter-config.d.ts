@@ -19,6 +19,8 @@ declare global {
         interface AdapterConfig {
             devices: ConfigDevice[];
             evcc_url: string;
+            /** Datenpunkt des Zaehlers fuer den Hausverbrauch in W */
+            hauszaehler: string;
             testlauf?: boolean;
             start_soc: number | string;
             test_soc: number | string;
