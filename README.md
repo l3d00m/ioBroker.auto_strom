@@ -27,7 +27,7 @@ bekommt eine stufenlos regelbare Heizung.
 
 ### Erste Schritte
 
-1. Adresse von evcc eintragen.
+1. Adresse von evcc eintragen und den Zähler für den Hausverbrauch auswählen. Beides ist Pflicht.
 2. Im Reiter "Geräte" ein bis zwei Heizungen auf "Aktiv" setzen.
 3. "Testlauf" eingeschaltet lassen und an einem sonnigen Tag ins Protokoll schauen.
 4. Sehen die Einträge sinnvoll aus, "Testlauf" ausschalten. Danach nach und nach weitere Geräte aktivieren.
@@ -65,6 +65,16 @@ Der PI-Regler stellt nur die stufenlosen Geräte. Digitale Geräte schaltet ein 
 Fehlbetrag in Wh. Ab +100 Wh geht das nächste Gerät an, wenn mindestens seine halbe Leistung frei ist (mit stufenlosen
 Geräten die ganze). Ab −200 Wh geht das unwichtigste aus. Digitale Geräte bleiben mindestens 5 Minuten an oder aus. Kann
 die Batterie nicht einspringen und fließen über 500 W aus dem Netz, gehen sie sofort aus und sind 15 Minuten gesperrt.
+
+**Echte Leistung lernen:** Schaltet der Adapter genau ein digitales Gerät, vergleicht er den Hausverbrauch kurz davor und
+danach. Ab drei brauchbaren Messungen rechnet er mit dem mittleren Messwert statt mit der eingestellten Leistung. Er
+steht dann in der Spalte "Zustand". Zieht ein Gerät gerade nichts (Thermostat aus), bleibt der gelernte Wert unverändert.
+Der Zähler sollte mindestens alle 5 Sekunden einen neuen Wert liefern und die geschalteten Geräte mitmessen.
+
+### Umstieg auf Version 3.2
+
+- Ohne Zähler für den Hausverbrauch regelt der Adapter nicht.
+- Die Reihenfolge der Tabelle zählt, nicht mehr die Zahl. Bitte einmal prüfen und mit den Pfeilen anpassen.
 
 ### Umstieg von Version 2
 
