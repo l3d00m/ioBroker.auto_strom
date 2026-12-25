@@ -64,8 +64,17 @@ const SOC_HYSTERESE = 3;
 const EINSCHWINGZEIT = 45_000;
 /** Zulaessige Batterie-Entladung bei der Suche nach abgeregelter PV-Leistung */
 const SUCHLEISTUNG = 300;
-/** Sperre nach dem Abschalten wegen Leistungsmangel */
-const MANGELSPERRE = 15 * 60_000;
+/** Energiekonto digitaler Geraete: so viel Ueberschuss (Wh) muss sich vor dem Einschalten ansammeln ... */
+const KONTO_EIN = 100;
+/** ... und so viel (Wh) darf fehlen, bevor eins ausgeht. Kurze Wolken ueberbrueckt so die Batterie. */
+const KONTO_AUS = 200;
+/** Digitale Geraete bleiben mindestens so lange an bzw. aus */
+const MINDESTZEIT_DIGITAL = 5 * 60_000;
+/** Kann die Batterie nicht ueberbruecken, gehen digitale Geraete bei so viel Netzbezug (W) aus ... */
+const NETZBEZUG_MAX = 500;
+/** ... wenn er so viele Messungen hintereinander ansteht, und bleiben gesperrt */
+const NETZBEZUG_MESSUNGEN = 2;
+const NETZBEZUG_SPERRE = 15 * 60_000;
 /** So lange nach einem manuellen Eingriff nicht mehr anfassen */
 const MANUELL_PAUSE = 2 * 3600_000;
 /** Stellbefehle brauchen etwas, bis das Geraet sie bestaetigt */
@@ -81,6 +90,9 @@ export class Steuerung {
     private letzterTick: number | null = null;
     private letzterSchaltvorgang = -Infinity;
     private socFrei = false;
+    /** Angesammelter Ueberschuss (+) oder Fehlbetrag (-) in Wh */
+    private konto = 0;
+    private netzbezugMessungen = 0;
     status = 'Start';
     budget = 0;
 
@@ -119,10 +131,18 @@ export class Steuerung {
         const sperrgrund = this.sperrgrund(mess);
         if (sperrgrund || !mess) return this.allesAus(jetzt, status, sperrgrund);
 
+        const eingeschwungen = jetzt - this.letzterSchaltvorgang >= EINSCHWINGZEIT;
+        this.netzbezugMessungen = eingeschwungen && mess.netz > NETZBEZUG_MAX ? this.netzbezugMessungen + 1 : 0;
+        const netzbezug = this.netzbezugMessungen >= NETZBEZUG_MESSUNGEN;
+
         const aktionen: Aktion[] = [];
         for (const g of this.geraete) {
-            const grund = this.eigene[g.id] && this.ausGrund(g, status[g.id]);
-            if (grund) this.setze(jetzt, g, 0, grund, status, aktionen);
+            if (!this.eigene[g.id]) continue;
+            const zuVielNetz = netzbezug && !g.analog;
+            const grund = this.ausGrund(g, status[g.id]) || (zuVielNetz ? 'zu viel Netzbezug' : '');
+            if (!grund) continue;
+            if (zuVielNetz) this.sperren[g.id] = jetzt + NETZBEZUG_SPERRE;
+            this.setze(jetzt, g, 0, grund, status, aktionen);
         }
         if (aktionen.length) this.letzterSchaltvorgang = jetzt;
 
@@ -150,42 +170,95 @@ export class Steuerung {
         this.budget = Math.round(this.pi.schritt(abweichung, dtMs / 1000, min, max));
         this.status = suche ? 'Regelt (sucht abgeregelte PV-Leistung)' : 'Regelt';
 
-        this.verteile(jetzt, this.budget, status, aktionen);
+        this.schalteDigital(jetzt, abweichung, suche, dtMs, status, aktionen);
+        this.verteileAnalog(jetzt, this.budget, status, aktionen);
         return aktionen;
     }
 
-    /** Verteilt das Budget nach Prioritaet; analoge Geraete nehmen den Rest auf. */
-    private verteile(jetzt: number, budget: number, status: Record<string, GeraetStatus>, aktionen: Aktion[]): void {
-        let rest = budget;
+    /**
+     * Schaltet hoechstens ein digitales Geraet pro Schritt. Ueberschuss und Fehlbetrag werden als Energie gesammelt,
+     * damit kurze Wolken oder ein anspringender Kompressor nicht gleich zum Schalten fuehren.
+     */
+    private schalteDigital(
+        jetzt: number,
+        abweichung: number,
+        suche: boolean,
+        dtMs: number,
+        status: Record<string, GeraetStatus>,
+        aktionen: Aktion[],
+    ): void {
+        const digitale = this.geraete.filter((g) => !g.analog);
+        const letztes = digitale.filter((g) => this.eigene[g.id] && status[g.id]?.verfuegbar).pop();
+        const offene = digitale.filter((g) => !this.eigene[g.id] && this.darfEin(jetzt, g, status[g.id]));
+
+        const hatAnalog = this.geraete.some((g) => g.analog && this.nutzbar(jetzt, g, status));
+        const frei = (g: Geraet): number => {
+            const wert = this.freiFuer(jetzt, g, abweichung, status);
+            // Volle Batterie: der Ueberschuss ist nicht messbar, also ausprobieren
+            return suche && wert >= 0 ? Math.max(wert, g.verbrauch) : wert;
+        };
+        // Ohne stufenlose Geraete reicht die halbe Leistung, die Batterie gleicht aus
+        const reicht = (g: Geraet): boolean => frei(g) >= g.verbrauch * (hatAnalog ? 1 : 0.5);
+        const naechstes = offene.find(reicht);
+
+        const mangel = letztes ? Math.max(this.freiFuer(jetzt, letztes, abweichung, status), -letztes.verbrauch) : 0;
+        const kandidat = naechstes ?? offene[0];
+        // Ein Fehlbetrag zaehlt immer zuerst. Altes Guthaben verzoegert das Ausschalten nicht.
+        const leistung = mangel < 0 || !kandidat ? mangel : frei(kandidat);
+        if (mangel < 0) this.konto = Math.min(this.konto, 0);
+        this.konto += (leistung * dtMs) / 3600_000;
+        this.konto = Math.min(Math.max(this.konto, letztes ? -KONTO_AUS : 0), KONTO_EIN);
+
+        if (naechstes && this.konto >= KONTO_EIN) {
+            this.setze(jetzt, naechstes, 100, 'genug Ueberschuss', status, aktionen);
+        } else if (letztes && this.konto <= -KONTO_AUS) {
+            const mindestzeit = Math.max(MINDESTZEIT_DIGITAL, letztes.mindestzeitMs);
+            if (jetzt - this.eigene[letztes.id].seit < mindestzeit) return;
+            this.sperren[letztes.id] = jetzt + mindestzeit;
+            this.setze(jetzt, letztes, 0, 'zu wenig Leistung', status, aktionen);
+        } else {
+            return;
+        }
+        this.konto = 0;
+        this.letzterSchaltvorgang = jetzt;
+    }
+
+    /** Leistung fuer ein Geraet: unwichtigere stufenlose geben nach, wichtigere bekommen ihren Teil zuerst. */
+    private freiFuer(jetzt: number, g: Geraet, abweichung: number, status: Record<string, GeraetStatus>): number {
+        const platz = this.geraete.indexOf(g);
+        return this.geraete.reduce((frei, a, i) => {
+            if (!a.analog || !this.nutzbar(jetzt, a, status)) return frei;
+            const wert = this.eigene[a.id]?.wert ?? 0;
+            return frei + (a.verbrauch * (i > platz ? wert : wert - a.max)) / 100;
+        }, abweichung);
+    }
+
+    private nutzbar(jetzt: number, g: Geraet, status: Record<string, GeraetStatus>): boolean {
+        const st = status[g.id];
+        return this.eigene[g.id] ? !!st?.verfuegbar : this.darfEin(jetzt, g, st);
+    }
+
+    /** Stufenlose Geraete bekommen nach Prioritaet, was die digitalen vom Budget uebrig lassen. */
+    private verteileAnalog(
+        jetzt: number,
+        budget: number,
+        status: Record<string, GeraetStatus>,
+        aktionen: Aktion[],
+    ): void {
+        // Digitale und nicht erreichbare Geraete laufen unveraendert weiter
+        const fest = this.geraete.filter((g) => !g.analog || !status[g.id]?.verfuegbar);
+        let rest = fest.reduce((r, g) => r - (g.verbrauch * (this.eigene[g.id]?.wert ?? 0)) / 100, budget);
         for (const g of this.geraete) {
             const eigen = this.eigene[g.id];
-            const st = status[g.id];
-            if (!eigen && !this.darfEin(jetzt, g, st)) continue;
-            if (eigen && !st?.verfuegbar) {
-                rest -= (g.verbrauch * eigen.wert) / 100;
-                continue;
-            }
+            if (!g.analog || !this.nutzbar(jetzt, g, status)) continue;
 
-            let ziel: number;
-            if (g.analog) {
-                ziel = Math.min(g.max, Math.floor((Math.max(rest, 0) * 100) / g.verbrauch));
-                if (ziel < Math.max(g.min, 1)) ziel = 0;
-                // Kleinstaenderungen nicht senden
-                if (eigen && ziel > 0 && ziel !== g.max && Math.abs(ziel - eigen.wert) < 2) ziel = eigen.wert;
-            } else if (eigen) {
-                const hysterese = g.verbrauch * 0.1 + 50;
-                const halten = rest >= g.verbrauch - hysterese || jetzt - eigen.seit < g.mindestzeitMs;
-                ziel = halten ? 100 : 0;
-            } else {
-                ziel = rest >= g.verbrauch ? 100 : 0;
-            }
+            let ziel = Math.min(g.max, Math.floor((Math.max(rest, 0) * 100) / g.verbrauch));
+            if (ziel < Math.max(g.min, 1)) ziel = 0;
+            // Kleinstaenderungen nicht senden
+            if (eigen && ziel > 0 && ziel !== g.max && Math.abs(ziel - eigen.wert) < 2) ziel = eigen.wert;
 
             rest -= (g.verbrauch * ziel) / 100;
             if (ziel === (eigen?.wert ?? 0)) continue;
-            if (!g.analog) {
-                this.letzterSchaltvorgang = jetzt;
-                if (ziel === 0) this.sperren[g.id] = jetzt + Math.max(MANGELSPERRE, g.mindestzeitMs);
-            }
             this.setze(jetzt, g, ziel, ziel ? `Budget ${budget} W` : 'zu wenig Leistung', status, aktionen);
         }
     }
@@ -220,6 +293,8 @@ export class Steuerung {
         }
         this.pi.reset(this.leistung());
         this.budget = 0;
+        this.konto = 0;
+        this.netzbezugMessungen = 0;
         this.status = grund;
         return aktionen;
     }
