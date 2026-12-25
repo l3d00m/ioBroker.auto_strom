@@ -30,6 +30,9 @@ export function parseEvccState(antwort: unknown): Messwerte | null {
 type Leistung = 'netz' | 'batterie' | 'pv';
 /** Kleine Leistungen stehen auch bei heilen Zaehlern lange still, z. B. die Batterie bei 0 W */
 const EINGEFROREN_AB = 100;
+const MAX_AUSFALL_MS = 60_000;
+const MAX_UNVERAENDERT_MS = 300_000;
+const TIMEOUT_MS = 8000;
 
 /** Erkennt Ausfaelle und eingefrorene Werte (evcc behaelt bei einem Zaehlerausfall den letzten Wert). */
 export class Datenwaechter {
@@ -38,14 +41,9 @@ export class Datenwaechter {
     private readonly einzeln: Partial<Record<Leistung, { wert: number; seit: number }>> = {};
     private letzterEmpfang = -Infinity;
 
-    constructor(
-        private readonly maxAusfallMs = 60_000,
-        private readonly maxUnveraendertMs = 300_000,
-    ) {}
-
     /** 'ok' = regeln, 'warten' = kurzer Aussetzer, 'ausfall' = Geraete ausschalten */
     pruefe(mess: Messwerte | null, jetzt: number): 'ok' | 'warten' | 'ausfall' {
-        if (!mess) return jetzt - this.letzterEmpfang > this.maxAusfallMs ? 'ausfall' : 'warten';
+        if (!mess) return jetzt - this.letzterEmpfang > MAX_AUSFALL_MS ? 'ausfall' : 'warten';
         this.letzterEmpfang = jetzt;
         const neu = JSON.stringify(mess);
         if (neu !== this.schluessel) {
@@ -59,13 +57,13 @@ export class Datenwaechter {
             if (alt?.wert !== mess[name]) this.einzeln[name] = { wert: mess[name], seit: jetzt };
             else if (Math.abs(alt.wert) >= EINGEFROREN_AB) aelteste = Math.min(aelteste, alt.seit);
         }
-        return jetzt - aelteste > this.maxUnveraendertMs ? 'ausfall' : 'ok';
+        return jetzt - aelteste > MAX_UNVERAENDERT_MS ? 'ausfall' : 'ok';
     }
 }
 
-export async function holeEvccState(basisUrl: string, timeoutMs = 8000): Promise<unknown> {
+export async function holeEvccState(basisUrl: string): Promise<unknown> {
     const url = basisUrl.trim().replace(/\/+$/, '') + '/api/state';
-    const antwort = await fetch(url, { signal: AbortSignal.timeout(timeoutMs) });
+    const antwort = await fetch(url, { signal: AbortSignal.timeout(TIMEOUT_MS) });
     if (!antwort.ok) throw new Error(`evcc antwortet mit HTTP ${antwort.status}`);
     return antwort.json();
 }

@@ -1,77 +1,6 @@
 import { expect } from 'chai';
 import { Datenwaechter, Messwerte } from './evcc';
-import { Aktion, Geraet, GeraetStatus, Gespeichert, Steuerung, SteuerungConfig } from './Steuerung';
-
-const TICK = 20_000;
-const MIN = 3; // Takte pro Minute
-const CFG: SteuerungConfig = {
-    testlauf: false,
-    startSoc: 90,
-    testSoc: 97,
-    minPv: 500,
-    reserve: 100,
-    kp: 0.2,
-    ki: 0.01,
-};
-
-function geraet(id: string, priority: number, verbrauch: number, extra: Partial<Geraet> = {}): Geraet {
-    const basis = { analog: false, min: 0, max: 100, mindestzeitMs: 120_000, maxLaufzeitMs: 0 };
-    return { id, priority, verbrauch, ...basis, ...extra };
-}
-
-/** Haus, in dem Befehle verloren gehen und Geraete runden koennen */
-class Haus {
-    jetzt = new Date(2026, 5, 1, 10).getTime();
-    pv = 5000;
-    grundlast = 1000;
-    soc = 93;
-    maxEntladen = 20_000;
-    ausfall = false;
-    aktionen: (Aktion & { takt: number })[] = [];
-    status: Record<string, GeraetStatus> = {};
-    /** Was das Geraet aus dem Befehl macht, null = Befehl geht verloren */
-    reagiere: (a: Aktion) => number | null = (a) => a.wert;
-    takt = 0;
-    private mess: Messwerte;
-
-    constructor(
-        readonly geraete: Geraet[],
-        public st = new Steuerung(geraete, CFG),
-    ) {
-        for (const g of geraete) this.status[g.id] = { verfuegbar: true, auto: true, wert: 0, bestaetigt: true };
-        this.mess = this.messe();
-    }
-
-    last(): number {
-        return this.geraete.reduce((s, g) => s + (g.verbrauch * this.status[g.id].wert) / 100, 0);
-    }
-
-    private messe(): Messwerte {
-        const verbrauch = this.grundlast + this.last();
-        const pv = this.soc >= 97 ? Math.min(this.pv, verbrauch) : this.pv;
-        const batterie = Math.min(verbrauch - pv, this.maxEntladen);
-        return { netz: verbrauch - pv - batterie, batterie, pv, soc: this.soc };
-    }
-
-    takte(n: number, vorher: (i: number) => void = () => undefined): void {
-        for (let i = 0; i < n; i++) {
-            vorher(i);
-            this.jetzt += TICK;
-            this.takt++;
-            for (const a of this.st.tick(this.jetzt, this.ausfall ? null : this.mess, this.status)) {
-                this.aktionen.push({ ...a, takt: this.takt });
-                const wert = this.reagiere(a);
-                if (wert !== null) this.status[a.id].wert = wert;
-            }
-            this.mess = this.messe();
-        }
-    }
-
-    neustart(pauseMs: number): void {
-        this.jetzt += pauseMs;
-        this.st = new Steuerung(this.geraete, CFG, JSON.parse(JSON.stringify(this.st.speichern())) as Gespeichert);
-    }
-}
+import { geraet, Haus, MIN, TICK } from './simulation.test';
 
 describe('Ausschalten', () => {
     function laufend(): Haus {
@@ -163,7 +92,7 @@ describe('Eingriffe von Hand (stufenlos)', () => {
 
     it('laesst eine von Hand ausgeschaltete Heizung aus, auch wenn sich das Budget staendig aendert', () => {
         const h = heizung();
-        const wechsel = (i: number): void => void (h.pv = i % 2 ? 5000 : 3000);
+        const wechsel = (i: number): void => void (h.pvMoeglich = i % 2 ? 5000 : 3000);
         h.takte(40, wechsel);
         expect(h.last()).to.be.above(0);
         h.status.a.wert = 0;
@@ -193,10 +122,10 @@ describe('Schaltverhalten', () => {
     it('nimmt bei Netzbezug zuerst die unwichtigere stufenlose Heizung zurueck', () => {
         const h = new Haus([geraet('d1', 1, 1000), geraet('a', 2, 6000, { analog: true })]);
         h.maxEntladen = 0;
-        h.pv = 7000;
+        h.pvMoeglich = 7000;
         h.takte(30 * MIN);
         expect(h.last()).to.be.above(5000);
-        h.pv = 3500;
+        h.pvMoeglich = 3500;
         h.takte(4);
         expect(h.last()).to.be.below(2600);
         h.takte(30 * MIN);
@@ -209,14 +138,14 @@ describe('Schaltverhalten', () => {
         h.takte(30 * MIN);
         expect(h.last()).to.equal(3500);
         h.maxEntladen = 0;
-        h.pv = 600;
+        h.pvMoeglich = 600;
         h.takte(5);
         expect(h.last()).to.equal(0);
     });
 
     it('schaltet eine Heizung mit Mindestwert nicht staendig an und aus', () => {
         const h = new Haus([geraet('a', 1, 6000, { analog: true, min: 30 })]);
-        h.takte(40 * MIN, (i) => void (h.pv = 2900 + (i % 6 < 3 ? 150 : -150)));
+        h.takte(40 * MIN, (i) => void (h.pvMoeglich = 2900 + (i % 6 < 3 ? 150 : -150)));
         const wechsel = h.aktionen.filter((a, i) => !a.wert !== !(h.aktionen[i - 1]?.wert ?? 0));
         expect(wechsel.length).to.be.below(12);
         for (const a of h.aktionen) expect(a.wert === 0 || a.wert >= 30).to.equal(true);
@@ -225,7 +154,7 @@ describe('Schaltverhalten', () => {
     it('haelt die Mindestzeit auch ein, wenn die PV-Leistung kurz unter die Grenze faellt', () => {
         const h = new Haus([geraet('d1', 1, 800)]);
         h.grundlast = 100;
-        h.takte(90 * MIN, (i) => void (h.pv = i % 18 < 15 ? 3000 : 200));
+        h.takte(90 * MIN, (i) => void (h.pvMoeglich = i % 18 < 15 ? 3000 : 200));
         expect(h.aktionen.length).to.be.above(1);
         for (const [i, a] of h.aktionen.entries()) {
             if (i && a.wert) expect(a.takt - h.aktionen[i - 1].takt).to.be.at.least(5 * MIN);
@@ -236,10 +165,10 @@ describe('Schaltverhalten', () => {
     it('schaltet nicht aus, wenn die PV-Leistung nur kurz knapp unter der Grenze liegt', () => {
         const h = new Haus([geraet('d1', 1, 800)]);
         h.grundlast = 100;
-        h.pv = 900;
+        h.pvMoeglich = 900;
         h.takte(15 * MIN);
         expect(h.last()).to.equal(800);
-        h.takte(60 * MIN, (i) => void (h.pv = i % 15 < 12 ? 1100 : 450));
+        h.takte(60 * MIN, (i) => void (h.pvMoeglich = i % 15 < 12 ? 1100 : 450));
         expect(h.aktionen.length).to.equal(1);
     });
 
@@ -251,7 +180,7 @@ describe('Schaltverhalten', () => {
         expect(h.last()).to.equal(2000);
         const nacht = new Haus([geraet('d1', 1, 2000)]);
         nacht.soc = 100;
-        nacht.pv = 0;
+        nacht.pvMoeglich = 0;
         nacht.takte(30 * MIN);
         expect(nacht.aktionen).to.deep.equal([]);
     });
@@ -261,11 +190,7 @@ describe('Meldung an evcc', () => {
     it('zaehlt ein Geraet nicht mit, das beim Messen keinen Strom zog', () => {
         for (const echt of [0, 2000]) {
             const h = new Haus([geraet('d1', 1, 2000)]);
-            h.takte(40, () => {
-                for (let s = 2; s <= 20; s += 2) {
-                    h.st.hausverbrauch(h.jetzt + s * 1000, 1000 + (h.status.d1.wert / 100) * echt);
-                }
-            });
+            h.takte(40, () => h.zaehle(echt));
             expect(h.st.leistung()).to.equal(2000);
             expect(h.st.gemeldeteLeistung()).to.equal(echt);
         }

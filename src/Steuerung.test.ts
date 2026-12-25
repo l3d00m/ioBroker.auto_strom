@@ -1,90 +1,10 @@
 import { expect } from 'chai';
-import { Datenwaechter, Messwerte, parseEvccState } from './evcc';
+import { Datenwaechter, parseEvccState } from './evcc';
 import { PiRegler } from './PiRegler';
-import { Aktion, Geraet, GeraetStatus, Gespeichert, Steuerung, SteuerungConfig } from './Steuerung';
+import { CFG, geraet, Haus, TICK } from './simulation.test';
+import { Geraet, Gespeichert, Steuerung, SteuerungConfig } from './Steuerung';
 
-const TICK = 20_000;
-const START = new Date(2026, 5, 1, 10).getTime();
-const CFG: SteuerungConfig = {
-    testlauf: false,
-    startSoc: 90,
-    testSoc: 97,
-    minPv: 500,
-    reserve: 100,
-    kp: 0.2,
-    ki: 0.01,
-};
-
-function geraet(id: string, priority: number, verbrauch: number, extra: Partial<Geraet> = {}): Geraet {
-    return {
-        id,
-        priority,
-        verbrauch,
-        analog: false,
-        min: 0,
-        max: 100,
-        mindestzeitMs: 120_000,
-        maxLaufzeitMs: 0,
-        ...extra,
-    };
-}
-
-/** Haus mit PV, Batterie und Nulleinspeisung. Messwerte kommen einen Takt verspaetet an. */
-class Haus {
-    jetzt = START;
-    pvMoeglich = 5000;
-    grundlast = 1000;
-    soc = 93;
-    maxLaden = 20000;
-    /** So viel kann die Batterie liefern, der Rest kommt aus dem Netz */
-    maxEntladen = 20000;
-    ausfall = false;
-    aktionen: Aktion[] = [];
-    status: Record<string, GeraetStatus> = {};
-    private verzoegert: Messwerte;
-
-    constructor(
-        readonly geraete: Geraet[],
-        readonly st: Steuerung,
-        soc = 93,
-    ) {
-        this.soc = soc;
-        for (const g of geraete) this.status[g.id] = { verfuegbar: true, auto: true, wert: 0 };
-        this.verzoegert = this.messe();
-    }
-
-    last(): number {
-        return this.geraete.reduce((s, g) => s + (g.verbrauch * this.status[g.id].wert) / 100, 0);
-    }
-
-    messe(): Messwerte {
-        const verbrauch = this.grundlast + this.last();
-        // volle Batterie nimmt nichts mehr auf -> PV wird abgeregelt
-        const maxLaden = this.soc >= 97 ? 0 : this.maxLaden;
-        const pv = Math.min(this.pvMoeglich, verbrauch + maxLaden);
-        const batterie = Math.min(verbrauch - pv, this.maxEntladen);
-        return { netz: verbrauch - pv - batterie, batterie, pv, soc: this.soc };
-    }
-
-    takte(n: number): void {
-        for (let i = 0; i < n; i++) {
-            this.jetzt += TICK;
-            const akt = this.st.tick(this.jetzt, this.ausfall ? null : this.verzoegert, this.status);
-            for (const a of akt) {
-                this.aktionen.push(a);
-                if (!CFG_TESTLAUF.has(this.st)) this.status[a.id].wert = a.wert;
-            }
-            this.verzoegert = this.messe();
-        }
-    }
-}
-const CFG_TESTLAUF = new WeakSet<Steuerung>();
-
-function haus(geraete: Geraet[], soc = 93, cfg: Partial<SteuerungConfig> = {}): Haus {
-    const st = new Steuerung(geraete, { ...CFG, ...cfg });
-    if (cfg.testlauf) CFG_TESTLAUF.add(st);
-    return new Haus(geraete, st, soc);
-}
+const haus = (geraete: Geraet[], soc?: number, cfg?: Partial<SteuerungConfig>): Haus => new Haus(geraete, soc, cfg);
 
 describe('PiRegler', () => {
     it('laeuft bei Begrenzung nicht auf (Anti-Windup)', () => {
@@ -360,16 +280,10 @@ describe('Gelernte Leistung', () => {
         const g = [geraet('d1', 1, 2000)];
         const h = haus(g);
         const echt = 1200;
-        // Zaehler alle 2 s, das Haus rechnet mit der eingestellten Leistung
-        const zaehle = (): void => {
-            for (let s = 2; s <= 20; s += 2) {
-                h.st.hausverbrauch(h.jetzt + s * 1000, 1000 + (h.status.d1.wert / 100) * echt);
-            }
-        };
         const ergebnisse: number[] = [];
         for (let i = 0; i < 270; i++) {
             h.pvMoeglich = i % 90 < 45 ? 5000 : 1500;
-            zaehle();
+            h.zaehle(echt);
             h.takte(1);
             if (h.st.lernergebnis) ergebnisse.push(h.st.lernergebnis.watt);
         }

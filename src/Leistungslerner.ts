@@ -62,7 +62,7 @@ function stabilerWert(werte: Messpunkt[], von: number, bis: number, nennleistung
 
 /**
  * Sucht nach dem Schaltbefehl den einen Sprung in der erwarteten Richtung.
- * 0 = kein Sprung, null = nicht messbar, 'mehrdeutig' = es kam noch ein aehnliches Geraet dazu.
+ * null = kein klarer Sprung, 'mehrdeutig' = es kam noch ein aehnliches Geraet dazu.
  */
 function findeSprung(
     werte: Messpunkt[],
@@ -79,11 +79,7 @@ function findeSprung(
     }
     if (!spruenge.length) return null;
     const groesster = spruenge.reduce((a, b) => (b.watt > a.watt ? b : a));
-    if (groesster.watt < nennleistung * RUHE_ANTEIL) {
-        // "Zieht nichts" gilt nur, wenn die ganze Zeit ueber Ruhe war
-        const ruhig = spruenge.every((s) => s.watt > -nennleistung * RUHE_ANTEIL);
-        return ruhig && spruenge.length >= stellen.length * 0.9 ? 0 : null;
-    }
+    if (groesster.watt < nennleistung * RUHE_ANTEIL) return null;
     const zweiter = spruenge.some(
         (s) => Math.abs(s.ts - groesster.ts) > SPRUNG_VORHER_MS && s.watt >= nennleistung * MIN_ANTEIL,
     );
@@ -144,7 +140,7 @@ export class Leistungslerner {
         if (zeiten.some((t, i) => i > 0 && t - zeiten[i - 1] > MAX_LUECKE_MS)) return null;
 
         const watt = findeSprung(werte, befehl, o.nennleistung, o.an);
-        if (watt === null || watt === 0) return null;
+        if (watt === null) return null;
         this.offen = null;
         return watt === 'mehrdeutig' ? null : this.uebernimm(o.id, o.nennleistung, watt);
     }
