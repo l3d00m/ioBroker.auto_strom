@@ -1,5 +1,5 @@
 import { expect } from 'chai';
-import { Leistungslerner } from './Leistungslerner';
+import { Leistungslerner, Messpunkt, SCHNELL_NACHHER_MS, SCHNELL_VORHER_MS } from './Leistungslerner';
 
 const S = 1000;
 
@@ -82,5 +82,85 @@ describe('Leistungslerner', () => {
         const l = new Leistungslerner();
         l.geschaltet(100_000, 'd', 1000, true);
         expect(l.auswerten(140_000)).to.equal(null);
+    });
+});
+
+describe('Leistungslerner mit schnellem Zaehler', () => {
+    const befehl = 1_000_000;
+
+    /** Alle 200 ms ein Wert, t = Sekunden seit dem Schaltbefehl */
+    function werte(watt: (t: number) => number): Messpunkt[] {
+        const w: Messpunkt[] = [];
+        for (let ms = -SCHNELL_VORHER_MS; ms <= SCHNELL_NACHHER_MS; ms += 200) {
+            w.push({ ts: befehl + ms, watt: watt(ms / S) + (ms % 400 ? 15 : -15) });
+        }
+        return w;
+    }
+
+    function miss(watt: (t: number) => number, an = true): number | null {
+        const l = new Leistungslerner();
+        l.geschaltet(befehl, 'd', 1000, an);
+        return l.auswertenSchnell(werte(watt), befehl)?.watt ?? null;
+    }
+
+    it('findet den Sprung, auch verzoegert, mit Anlaufspitze oder beim Ausschalten', () => {
+        expect(miss((t) => (t > 0.3 ? 1800 : 1000))).to.be.within(770, 830);
+        expect(miss((t) => (t > 6 ? 1800 : 1000))).to.be.within(770, 830);
+        expect(miss((t) => (t > 1 ? (t < 1.3 ? 5000 : 1800) : 1000))).to.be.within(770, 830);
+        expect(miss((t) => (t > 0.3 ? 1000 : 1800), false)).to.be.within(770, 830);
+    });
+
+    it('laesst sich von einem spaeteren kleinen oder ausgehenden Geraet nicht stoeren', () => {
+        expect(miss((t) => 1000 + (t > 0.5 ? 800 : 0) + (t > 5 ? 150 : 0))).to.be.within(770, 830);
+        expect(miss((t) => 2000 + (t > 0.5 ? 800 : 0) - (t > 5 ? 900 : 0))).to.be.within(770, 830);
+    });
+
+    it('verwirft zwei aehnliche Spruenge und Dauerunruhe', () => {
+        expect(miss((t) => 1000 + (t > 0.5 ? 800 : 0) + (t > 5 ? 900 : 0))).to.equal(null);
+        expect(miss((t) => (Math.floor(t) % 2 ? 1000 : 3000))).to.equal(null);
+    });
+
+    it('lernt bei langsamem Anlauf oder abklingender Spitze keinen falschen Wert', () => {
+        for (const dauer of [2, 5, 10]) {
+            const rampe = miss((t) => 1000 + 800 * Math.min(Math.max(t / dauer, 0), 1));
+            if (rampe !== null) expect(rampe, `Anlauf ${dauer} s`).to.be.within(700, 900);
+            const spitze = miss((t) => (t > 0 ? 1800 + 1000 * Math.max(1 - t / dauer, 0) : 1000));
+            if (spitze !== null) expect(spitze, `Spitze ${dauer} s`).to.be.within(700, 900);
+        }
+    });
+
+    it('ueberlaesst unklare Faelle den langsamen Werten, aehnliche Spruenge aber nicht', () => {
+        const offen = (watt: (t: number) => number): string | null => {
+            const l = new Leistungslerner();
+            l.geschaltet(befehl, 'd', 1000, true);
+            expect(l.auswertenSchnell(werte(watt), befehl)).to.equal(null);
+            return l.misst;
+        };
+        expect(offen((t) => 1000 + 800 * Math.min(Math.max(t / 5, 0), 1))).to.equal('d');
+        expect(offen(() => 1000)).to.equal('d');
+        expect(offen((t) => 1000 + (t > 0.5 ? 800 : 0) + (t > 5 ? 900 : 0))).to.equal(null);
+    });
+
+    it('nimmt bei fehlenden schnellen Werten die langsamen', () => {
+        const z = new Zaehler(new Leistungslerner());
+        z.laufe(30);
+        z.l.geschaltet(z.t, 'd', 1000, true);
+        expect(z.l.auswertenSchnell([], z.t)).to.equal(null);
+        z.haus += 800;
+        z.laufe(40);
+        expect(z.l.auswerten(z.t)?.watt).to.be.within(780, 820);
+    });
+
+    it('misst jeden Schaltvorgang nur einmal', () => {
+        const l = new Leistungslerner();
+        l.geschaltet(befehl, 'd', 1000, true);
+        expect(
+            l.auswertenSchnell(
+                werte((t) => (t > 0 ? 1800 : 1000)),
+                befehl,
+            ),
+        ).to.not.equal(null);
+        expect(l.misst).to.equal(null);
+        expect(l.auswerten(befehl + 60 * S)).to.equal(null);
     });
 });

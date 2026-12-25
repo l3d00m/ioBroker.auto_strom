@@ -21,6 +21,9 @@ declare global {
             evcc_url: string;
             /** Datenpunkt des Zaehlers fuer den Hausverbrauch in W */
             hauszaehler: string;
+            /** Optional: Adresse des Zaehlers (Modbus TCP) fuer schnelles Messen beim Schalten */
+            zaehler_adresse?: string;
+            zaehler_id?: number | string;
             testlauf?: boolean;
             start_soc: number | string;
             test_soc: number | string;

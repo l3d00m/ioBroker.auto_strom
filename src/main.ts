@@ -1,6 +1,8 @@
 import * as utils from '@iobroker/adapter-core';
 import { Datenwaechter, holeEvccState, Messwerte, parseEvccState } from './evcc';
-import { Geraet, GeraetStatus, Gespeichert, Steuerung } from './Steuerung';
+import { Lernergebnis, SCHNELL_NACHHER_MS, SCHNELL_VORHER_MS } from './Leistungslerner';
+import { parseAdresse, Schnellzaehler } from './Schnellzaehler';
+import { Aktion, Geraet, GeraetStatus, Gespeichert, Steuerung } from './Steuerung';
 
 const INTERVALL_MS = 20_000; // evcc misst selbst nur alle paar Sekunden neu
 const MIN_MINDESTZEIT_S = 120;
@@ -9,6 +11,8 @@ function zahl(wert: unknown, standard: number): number {
     const n = parseFloat(String(wert));
     return Number.isFinite(n) ? n : standard;
 }
+
+const pause = (ms: number): Promise<void> => new Promise((r) => setTimeout(r, ms));
 
 function istAn(wert: unknown): boolean {
     return wert === true || wert === 1 || wert === '1' || wert === 'true' || wert === 'ON';
@@ -24,6 +28,9 @@ class AutoStrom extends utils.Adapter {
     private letzterStatus = '';
     /** Fehlende Pflichtangabe, dann wird nicht geregelt */
     private konfigFehler = '';
+    private schnellzaehler: Schnellzaehler | undefined;
+    /** Schaltbefehl, der noch auf die Messung davor wartet */
+    private wartend: Aktion | undefined;
     private readonly zustaende: Record<string, string> = {};
 
     public constructor(options: Partial<utils.AdapterOptions> = {}) {
@@ -73,6 +80,9 @@ class AutoStrom extends utils.Adapter {
             this.log.warn('Der Zähler für den Hausverbrauch liefert keine Zahl, Leistungen werden nicht gelernt');
         }
         await this.subscribeForeignStatesAsync(this.config.hauszaehler);
+        if (this.config.zaehler_adresse && !parseAdresse(this.config.zaehler_adresse)) {
+            this.log.warn('Adresse des Zählers ungültig, es wird ohne schnelle Messung gelernt');
+        }
     }
 
     private leseGeraete(): Geraet[] {
@@ -177,14 +187,44 @@ class AutoStrom extends utils.Adapter {
             const status = await this.leseStatus();
             if (this.beendet) return;
             const aktionen = this.steuerung.tick(Date.now(), urteil === 'ok' ? mess : null, status);
-            this.meldeLernergebnis();
-            for (const a of aktionen) await this.schalte(a.id, a.wert, a.grund);
+            this.meldeLernergebnis(this.steuerung.lernergebnis);
+            if (aktionen.length === 1 && this.steuerung.misst === aktionen[0].id) {
+                await this.schalteUndMiss(aktionen[0]);
+            } else {
+                for (const a of aktionen) await this.schalte(a.id, a.wert, a.grund);
+            }
         }
-        await this.schreibeZustaende();
+        // onUnload hat den Endzustand schon geschrieben
+        if (!this.beendet) await this.schreibeZustaende();
     }
 
-    private meldeLernergebnis(): void {
-        const e = this.steuerung.lernergebnis;
+    /** Liest den Zaehler rund um den Schaltbefehl schnell aus. Klappt das nicht, wird ganz normal geschaltet. */
+    private async schalteUndMiss(a: Aktion): Promise<void> {
+        const ziel = parseAdresse(this.config.zaehler_adresse || '');
+        if (!ziel) return this.schalte(a.id, a.wert, a.grund);
+
+        const zaehler = new Schnellzaehler(ziel, zahl(this.config.zaehler_id, 1));
+        this.schnellzaehler = zaehler;
+        this.wartend = a;
+        try {
+            await zaehler.start();
+            await pause(SCHNELL_VORHER_MS);
+        } catch (err) {
+            this.log.debug('Zähler nicht direkt lesbar: ' + String(err));
+        }
+        if (this.beendet) return; // onUnload hat das Schalten uebernommen
+        this.wartend = undefined;
+        const befehl = Date.now();
+        await this.schalte(a.id, a.wert, a.grund);
+
+        // Im Hintergrund fertig messen, die Regelung laeuft weiter
+        void pause(SCHNELL_NACHHER_MS).then(() => {
+            zaehler.stopp();
+            if (!this.beendet) this.meldeLernergebnis(this.steuerung.schnellmessung(zaehler.werte, befehl));
+        });
+    }
+
+    private meldeLernergebnis(e: Lernergebnis | null): void {
         if (e) this.log.info(e.watt ? `${e.id}: ${e.watt} W gemessen` : `${e.id}: zieht gerade keinen Strom`);
     }
 
@@ -260,7 +300,10 @@ class AutoStrom extends utils.Adapter {
     private async onUnload(callback: () => void): Promise<void> {
         this.beendet = true;
         if (this.timer) clearTimeout(this.timer);
+        this.schnellzaehler?.stopp();
         try {
+            // Gehoert schon nicht mehr zu den eigenen Geraeten, ist aber noch an
+            if (this.wartend?.wert === 0) await this.schalte(this.wartend.id, 0, this.wartend.grund);
             if (this.steuerung && !this.testlauf) {
                 // Ohne Regelung darf nichts weiterlaufen, was wir eingeschaltet haben
                 const gespeichert = this.steuerung.speichern();

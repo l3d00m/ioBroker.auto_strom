@@ -1,5 +1,5 @@
 import { Messwerte } from './evcc';
-import { Leistungslerner, Lernergebnis } from './Leistungslerner';
+import { Leistungslerner, Lernergebnis, Messpunkt } from './Leistungslerner';
 import { PiRegler } from './PiRegler';
 
 export interface Geraet {
@@ -132,6 +132,16 @@ export class Steuerung {
     /** Neuer Wert des Hauszaehlers in W */
     hausverbrauch(ts: number, watt: number): void {
         this.lerner.messwert(ts, watt);
+    }
+
+    /** Geraet, dessen Schaltvorgang gerade gemessen wird */
+    get misst(): string | null {
+        return this.lerner.misst;
+    }
+
+    /** Schnelle Messwerte rund um den Schaltbefehl auswerten */
+    schnellmessung(werte: Messpunkt[], befehl: number): Lernergebnis | null {
+        return this.lerner.auswertenSchnell(werte, befehl);
     }
 
     /** Gelernte Leistung eines digitalen Geraets, null = noch nicht bekannt */

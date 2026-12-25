@@ -212,6 +212,25 @@
                     "text": "Normalerweise nichts ändern.",
                     "xs": 12
                 },
+                "zaehler_adresse": {
+                    "type": "text",
+                    "label": "Adresse des Zählers (freiwillig)",
+                    "placeholder": "192.0.2.10:502",
+                    "help": "Misst beim Schalten genauer. Nur für Zähler vom Typ Eastron SDM",
+                    "xs": 12,
+                    "sm": 12,
+                    "md": 6
+                },
+                "zaehler_id": {
+                    "type": "number",
+                    "label": "Nummer des Zählers",
+                    "min": 1,
+                    "max": 247,
+                    "help": "Steht im Menü des Zählers, meist 1",
+                    "xs": 12,
+                    "sm": 12,
+                    "md": 6
+                },
                 "kp": {
                     "type": "number",
                     "label": "Sofortige Reaktion (Kp)",

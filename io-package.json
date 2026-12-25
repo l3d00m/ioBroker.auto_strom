@@ -1,8 +1,12 @@
 {
     "common": {
         "name": "auto_strom",
-        "version": "3.2.0",
+        "version": "3.3.0",
         "news": {
+            "3.3.0": {
+                "en": "Optionally reads the house meter directly while switching to learn device power more precisely.",
+                "de": "Misst auf Wunsch beim Schalten direkt am Zähler und lernt die Leistung der Geräte dadurch genauer."
+            },
             "3.2.0": {
                 "en": "Learns the real power of on/off devices. House meter is now required. Order is set with arrows.",
                 "de": "Lernt die echte Leistung der Geräte. Zähler für den Hausverbrauch ist jetzt Pflicht. Reihenfolge per Pfeil."
@@ -113,6 +117,8 @@
         "devices": [],
         "evcc_url": "",
         "hauszaehler": "",
+        "zaehler_adresse": "",
+        "zaehler_id": 1,
         "testlauf": true,
         "start_soc": 90,
         "test_soc": 97,

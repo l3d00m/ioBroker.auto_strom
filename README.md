@@ -71,6 +71,11 @@ danach. Ab drei brauchbaren Messungen rechnet er mit dem mittleren Messwert stat
 steht dann in der Spalte "Zustand". Zieht ein Gerät gerade nichts (Thermostat aus), bleibt der gelernte Wert unverändert.
 Der Zähler sollte mindestens alle 5 Sekunden einen neuen Wert liefern und die geschalteten Geräte mitmessen.
 
+**Genauer messen (freiwillig):** Ein Zähler vom Typ Eastron SDM mit Modbus-TCP-Anschluss lässt sich im Reiter
+"Feinabstimmung" eintragen. Der Adapter liest ihn dann rund um das Schalten etwa 15 Sekunden lang direkt aus, alle 0,2
+Sekunden, und sucht genau den Sprung des Geräts. Es muss derselbe Zähler sein wie der für den Hausverbrauch. Antwortet er
+nicht, gelten die normalen Werte.
+
 ### Umstieg auf Version 3.2
 
 - Ohne Zähler für den Hausverbrauch regelt der Adapter nicht.

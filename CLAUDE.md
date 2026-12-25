@@ -10,6 +10,7 @@ Funktionsweise für Anwender: siehe `README.md`.
 | `src/PiRegler.ts`             | PI-Regler mit Anti-Windup                                                        |
 | `src/Steuerung.ts`            | Regellogik ohne ioBroker-Abhängigkeit: Budget, Prioritäten, Sperren, Handbetrieb |
 | `src/Leistungslerner.ts`      | Lernt die echte Leistung digitaler Geräte am Hauszähler                          |
+| `src/Schnellzaehler.ts`       | Liest den Hauszähler beim Schalten kurz direkt per Modbus TCP                    |
 | `src/evcc.ts`                 | evcc-Daten lesen und prüfen, Ausfälle und eingefrorene Werte erkennen            |
 | `src/main.ts`                 | Dünne Hülle: Objekte anlegen, Zustände lesen, schalten                           |
 | `src/lib/adapter-config.d.ts` | Typen der Einstellungen                                                          |
