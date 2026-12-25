@@ -29,8 +29,6 @@ class AutoStrom extends utils.Adapter {
     /** Fehlende Pflichtangabe, dann wird nicht geregelt */
     private konfigFehler = '';
     private schnellzaehler: Schnellzaehler | undefined;
-    /** Schaltbefehl, der noch auf die Messung davor wartet */
-    private wartend: Aktion | undefined;
     private readonly zustaende: Record<string, string> = {};
 
     public constructor(options: Partial<utils.AdapterOptions> = {}) {
@@ -191,7 +189,10 @@ class AutoStrom extends utils.Adapter {
             if (aktionen.length === 1 && this.steuerung.misst === aktionen[0].id) {
                 await this.schalteUndMiss(aktionen[0]);
             } else {
-                for (const a of aktionen) await this.schalte(a.id, a.wert, a.grund);
+                for (const a of aktionen) {
+                    if (this.beendet) return; // sonst ginge nach dem Beenden noch etwas an
+                    await this.schalte(a.id, a.wert, a.grund);
+                }
             }
         }
         // onUnload hat den Endzustand schon geschrieben
@@ -205,15 +206,13 @@ class AutoStrom extends utils.Adapter {
 
         const zaehler = new Schnellzaehler(ziel, zahl(this.config.zaehler_id, 1));
         this.schnellzaehler = zaehler;
-        this.wartend = a;
         try {
             await zaehler.start();
             await pause(SCHNELL_VORHER_MS);
         } catch (err) {
             this.log.debug('Zähler nicht direkt lesbar: ' + String(err));
         }
-        if (this.beendet) return; // onUnload hat das Schalten uebernommen
-        this.wartend = undefined;
+        if (this.beendet) return; // onUnload schaltet aus, was noch an ist
         const befehl = Date.now();
         await this.schalte(a.id, a.wert, a.grund);
 
@@ -231,12 +230,13 @@ class AutoStrom extends utils.Adapter {
     private async leseStatus(): Promise<Record<string, GeraetStatus>> {
         const ergebnis: Record<string, GeraetStatus> = {};
         for (const g of this.geraete) {
-            const { wert, alive } = await this.leseGeraet(g.id);
+            const { wert, alive, ack } = await this.leseGeraet(g.id);
             const auto = await this.getStateAsync(g.id + '_AUTO');
             ergebnis[g.id] = {
                 verfuegbar: alive !== false && wert !== undefined && wert !== null,
                 auto: !auto || auto.val === null || !!auto.val,
                 wert: g.analog ? zahl(wert, 0) : istAn(wert) ? 100 : 0,
+                bestaetigt: ack,
             };
         }
         return ergebnis;
@@ -260,14 +260,14 @@ class AutoStrom extends utils.Adapter {
     }
 
     /** alive ist null, wenn das Gerät keinen solchen Zustand hat */
-    private async leseGeraet(id: string): Promise<{ wert: unknown; alive: boolean | null }> {
+    private async leseGeraet(id: string): Promise<{ wert: unknown; alive: boolean | null; ack: boolean }> {
         try {
-            const wert = (await this.getForeignStateAsync(id))?.val;
+            const state = await this.getForeignStateAsync(id);
             const alive = await this.getForeignStateAsync(id.substring(0, id.lastIndexOf('.') + 1) + 'alive');
-            return { wert, alive: alive ? !!alive.val : null };
+            return { wert: state?.val, alive: alive ? !!alive.val : null, ack: !!state?.ack };
         } catch (err) {
             this.log.debug(`${id} nicht lesbar: ${String(err)}`);
-            return { wert: undefined, alive: null };
+            return { wert: undefined, alive: null, ack: false };
         }
     }
 
@@ -280,11 +280,17 @@ class AutoStrom extends utils.Adapter {
         else this.log.info(meldung);
         if (this.testlauf) return;
 
-        await this.setForeignStateAsync(id, g.analog ? Math.max(wert, g.min) : wert > 0);
+        try {
+            await this.setForeignStateAsync(id, g.analog ? wert : wert > 0);
+        } catch (err) {
+            // Die uebrigen Geraete muessen trotzdem geschaltet werden
+            this.log.error(`${id} lässt sich nicht schalten: ${String(err)}`);
+            this.steuerung.fehlgeschlagen(Date.now(), id);
+        }
     }
 
     private async schreibeZustaende(): Promise<void> {
-        const leistung = this.testlauf ? 0 : Math.round(this.steuerung.leistung());
+        const leistung = this.testlauf ? 0 : Math.round(this.steuerung.gemeldeteLeistung());
         await this.setStateAsync('USED_POWER', Math.round(leistung / 100) / 10, true);
         // Laeuft ab, falls der Adapter abstuerzt: evcc darf dann nicht weiter mit dieser Leistung rechnen
         await this.setStateAsync('USED_POWER_W', { val: leistung, ack: true, expire: 120 });
@@ -302,16 +308,11 @@ class AutoStrom extends utils.Adapter {
         if (this.timer) clearTimeout(this.timer);
         this.schnellzaehler?.stopp();
         try {
-            // Gehoert schon nicht mehr zu den eigenen Geraeten, ist aber noch an
-            if (this.wartend?.wert === 0) await this.schalte(this.wartend.id, 0, this.wartend.grund);
             if (this.steuerung && !this.testlauf) {
                 // Ohne Regelung darf nichts weiterlaufen, was wir eingeschaltet haben
-                const gespeichert = this.steuerung.speichern();
-                for (const id of Object.keys(gespeichert.eigene)) {
-                    if (this.geraete.some((g) => g.id === id)) await this.schalte(id, 0, 'Adapter wird beendet');
-                }
-                gespeichert.eigene = {};
-                await this.setStateAsync('GESPEICHERT', JSON.stringify(gespeichert), true);
+                const aus = this.steuerung.beende(Date.now(), await this.leseStatus());
+                for (const id of aus) await this.schalte(id, 0, 'Adapter wird beendet');
+                await this.setStateAsync('GESPEICHERT', JSON.stringify(this.steuerung.speichern()), true);
                 await this.setStateAsync('USED_POWER_W', 0, true);
             }
         } catch (err) {

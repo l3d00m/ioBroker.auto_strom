@@ -15,6 +15,7 @@ Funktionsweise für Anwender: siehe `README.md`.
 | `src/main.ts`                 | Dünne Hülle: Objekte anlegen, Zustände lesen, schalten                           |
 | `src/lib/adapter-config.d.ts` | Typen der Einstellungen                                                          |
 | `src/Steuerung.test.ts`       | Simulation mit Haus, Batterie, Messverzug und abgeregelter PV                    |
+| `src/Robustheit.test.ts`      | Verlorene Befehle, Handeingriffe, Schaltverhalten                                |
 | `test/integration.js`         | Start in einem echten js-controller mit simuliertem evcc                         |
 | `admin/jsonConfig.json`       | Einstellungsseite                                                                |
 
@@ -29,6 +30,7 @@ Funktionsweise für Anwender: siehe `README.md`.
 ## Regeln, die nicht brechen dürfen
 
 - Ohne verlässliche evcc-Daten und beim Beenden wird alles ausgeschaltet, was der Adapter eingeschaltet hat.
+- Ein Aus-Befehl gilt erst als erledigt, wenn das Gerät ihn bestätigt hat (`ausschalten` in `Steuerung.ts`).
 - Nur selbst eingeschaltete Geräte ausschalten. Von Hand Eingeschaltetes gehört dem Benutzer.
 - Fehlt `testlauf` in den Einstellungen, gilt Testlauf. Geräte sind ohne `aktiv` inaktiv.
 - `USED_POWER_W` läuft nach 120 s ab, damit evcc nach einem Absturz nicht mit alten Werten rechnet.

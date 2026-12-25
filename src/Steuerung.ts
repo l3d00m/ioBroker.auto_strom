@@ -23,6 +23,8 @@ export interface GeraetStatus {
     verfuegbar: boolean;
     auto: boolean;
     wert: number;
+    /** false = nur geschrieben, das Geraet hat den Wert noch nicht selbst gemeldet */
+    bestaetigt?: boolean;
 }
 
 export interface Aktion {
@@ -51,11 +53,24 @@ interface Eigenes {
     gesetzt: number;
     /** Eingeschaltet seit */
     seit: number;
+    /** Das Geraet hat sich seit dem Einschalten selbst als an gemeldet */
+    lief?: boolean;
+    /** Erster Wert, den das Geraet nach dem Stellbefehl gemeldet hat. Viele runden. */
+    gemeldet?: number;
+}
+
+/** Aus-Befehl, den das Geraet noch nicht bestaetigt hat */
+interface Ausschalten {
+    gesetzt: number;
+    versuche: number;
+    /** War beim Beenden nicht erreichbar */
+    offline?: boolean;
 }
 
 export interface Gespeichert {
     eigene: Record<string, Eigenes>;
     sperren: Record<string, number>;
+    ausschalten?: Record<string, Ausschalten>;
     laufzeit: Record<string, number>;
     tag: string;
     /** Gemessene Leistungen digitaler Geraete in W */
@@ -82,6 +97,20 @@ const NETZBEZUG_SPERRE = 15 * 60_000;
 const MANUELL_PAUSE = 2 * 3600_000;
 /** Stellbefehle brauchen etwas, bis das Geraet sie bestaetigt */
 const BESTAETIGUNG = 30_000;
+/** Unbestaetigte Aus-Befehle werden wiederholt, erst schnell, dann hoechstens so selten */
+const WIEDERHOLUNG_MAX = 5 * 60_000;
+/** Manche Geraete bestaetigen nie. Nach so langer Zeit gilt "aus" trotzdem als erledigt. */
+const AUS_ERLEDIGT = 10 * 60_000;
+/** Laesst sich ein Geraet nicht schalten, so lange nicht wieder versuchen */
+const FEHLER_PAUSE = 15 * 60_000;
+/** Abweichung in Prozentpunkten, ab der ein stufenloses Geraet als von Hand verstellt gilt */
+const TOLERANZ = 2;
+/** Bei voller Batterie ist die PV auf den Hausverbrauch gedrosselt, dann genuegt so viel PV-Leistung */
+const MIN_PV_VOLL = 100;
+/** So lange darf die PV-Leistung knapp unter der Grenze liegen, unter der Haelfte ist sofort Schluss */
+const PV_NACHLAUF = 5 * 60_000;
+/** Stufenlose Geraete mit Mindestwert gehen erst so viele Prozentpunkte darueber an */
+const MIN_ABSTAND = 5;
 
 export class Steuerung {
     private readonly pi: PiRegler;
@@ -89,14 +118,20 @@ export class Steuerung {
     private readonly geraete: Geraet[];
     private eigene: Record<string, Eigenes> = {};
     private sperren: Record<string, number> = {};
+    private ausschalten: Record<string, Ausschalten> = {};
+    /** Eingeschaltet, zog beim Messen aber keinen Strom (Thermostat aus) */
+    private readonly ohneLast = new Set<string>();
     private laufzeit: Record<string, number> = {};
     private tag = '';
     private letzterTick: number | null = null;
     private letzterSchaltvorgang = -Infinity;
     private socFrei = false;
+    private pvFrei = false;
+    private pvUnterSeit: number | null = null;
     /** Angesammelter Ueberschuss (+) oder Fehlbetrag (-) in Wh */
     private konto = 0;
     private netzbezugMessungen = 0;
+    private ersterSchritt = true;
     status = 'Start';
     budget = 0;
     /** Ergebnis der letzten Leistungsmessung, nur in dem Schritt gesetzt, in dem sie fertig wurde */
@@ -113,6 +148,7 @@ export class Steuerung {
         if (gespeichert) {
             this.eigene = gespeichert.eigene || {};
             this.sperren = gespeichert.sperren || {};
+            this.ausschalten = gespeichert.ausschalten || {};
             this.laufzeit = gespeichert.laufzeit || {};
             this.tag = gespeichert.tag || '';
             this.pi.reset(this.leistung());
@@ -123,6 +159,7 @@ export class Steuerung {
         return {
             eigene: this.eigene,
             sperren: this.sperren,
+            ausschalten: this.ausschalten,
             laufzeit: this.laufzeit,
             tag: this.tag,
             gelernt: this.lerner.speichern(),
@@ -160,9 +197,36 @@ export class Steuerung {
         return this.geraete.reduce((sum, g) => sum + (this.watt(g) * (this.eigene[g.id]?.wert ?? 0)) / 100, 0);
     }
 
+    /** Wie leistung(), aber ohne Geraete, die beim Messen keinen Strom zogen */
+    gemeldeteLeistung(): number {
+        const ohne = this.geraete.filter((g) => this.ohneLast.has(g.id));
+        return ohne.reduce((sum, g) => sum - (this.watt(g) * (this.eigene[g.id]?.wert ?? 0)) / 100, this.leistung());
+    }
+
+    /**
+     * Gibt beim Beenden alle Geraete ab und liefert die, die jetzt auszuschalten sind. Sie bleiben vorgemerkt,
+     * damit der naechste Start nachfasst, falls ein Befehl nicht ankam.
+     */
+    beende(jetzt: number, status: Record<string, GeraetStatus>): string[] {
+        for (const id of Object.keys(this.eigene)) {
+            this.ausschalten[id] = { gesetzt: jetzt, versuche: 1, offline: !status[id]?.verfuegbar };
+        }
+        this.eigene = {};
+        return this.geraete.map((g) => g.id).filter((id) => this.ausschalten[id] && status[id]?.wert !== 0);
+    }
+
+    /** Ein Stellbefehl liess sich nicht senden: Zustand unklar, also ausschalten */
+    fehlgeschlagen(jetzt: number, id: string): void {
+        delete this.eigene[id];
+        this.ausschalten[id] ??= { gesetzt: jetzt, versuche: 1 };
+        this.sperren[id] = Math.max(this.sperren[id] || 0, jetzt + FEHLER_PAUSE);
+    }
+
     /** Ein Regelschritt. mess = null bedeutet: keine verlaesslichen Daten. */
     tick(jetzt: number, mess: Messwerte | null, status: Record<string, GeraetStatus>): Aktion[] {
         this.lernergebnis = this.lerner.auswerten(jetzt);
+        const gelernt = this.lernergebnis;
+        if (gelernt?.watt === 0 && this.eigene[gelernt.id]) this.ohneLast.add(gelernt.id);
         const aktionen = this.regle(jetzt, mess, status);
         if (aktionen.length && !this.cfg.testlauf) {
             // Nur ein einzelner Schaltvorgang laesst sich im Hausverbrauch eindeutig zuordnen
@@ -177,25 +241,32 @@ export class Steuerung {
         const dtMs = this.letzterTick === null ? 0 : Math.min(Math.max(jetzt - this.letzterTick, 0), 60_000);
         this.letzterTick = jetzt;
         this.zaehleLaufzeit(jetzt, dtMs);
-        if (!this.cfg.testlauf) this.erkenneManuell(jetzt, status);
+        const aktionen: Aktion[] = [];
+        if (!this.cfg.testlauf) {
+            this.erkenneManuell(jetzt, status);
+            this.fasseNach(jetzt, status, aktionen);
+        }
+        const nachgefasst = aktionen.length;
 
-        const sperrgrund = this.sperrgrund(mess);
-        if (sperrgrund || !mess) return this.allesAus(jetzt, status, sperrgrund);
+        const sperrgrund = this.sperrgrund(jetzt, mess);
+        if (sperrgrund || !mess) {
+            this.allesAus(jetzt, status, sperrgrund, aktionen);
+            return aktionen;
+        }
 
         const eingeschwungen = jetzt - this.letzterSchaltvorgang >= EINSCHWINGZEIT;
         this.netzbezugMessungen = eingeschwungen && mess.netz > NETZBEZUG_MAX ? this.netzbezugMessungen + 1 : 0;
-        const netzbezug = this.netzbezugMessungen >= NETZBEZUG_MESSUNGEN;
 
-        const aktionen: Aktion[] = [];
         for (const g of this.geraete) {
-            if (!this.eigene[g.id]) continue;
-            const zuVielNetz = netzbezug && !g.analog;
-            const grund = this.ausGrund(g, status[g.id]) || (zuVielNetz ? 'zu viel Netzbezug' : '');
-            if (!grund) continue;
-            if (zuVielNetz) this.sperren[g.id] = jetzt + NETZBEZUG_SPERRE;
-            this.setze(jetzt, g, 0, grund, status, aktionen);
+            const grund = this.eigene[g.id] && this.ausGrund(g, status[g.id]);
+            if (grund) this.setze(jetzt, g, 0, grund, status, aktionen);
         }
-        if (aktionen.length) this.letzterSchaltvorgang = jetzt;
+        // Stufenlose Geraete allein regelt der PI-Regler herunter
+        const digitalAn = this.geraete.some((g) => !g.analog && this.eigene[g.id] && status[g.id]?.verfuegbar);
+        if (this.netzbezugMessungen >= NETZBEZUG_MESSUNGEN && digitalAn) {
+            this.baueNetzbezugAb(jetzt, mess.netz + this.cfg.reserve, status, aktionen);
+        }
+        if (aktionen.length > nachgefasst) this.letzterSchaltvorgang = jetzt;
 
         if (jetzt - this.letzterSchaltvorgang < EINSCHWINGZEIT) {
             this.status = 'Warte auf neue Messwerte nach Schaltvorgang';
@@ -224,6 +295,29 @@ export class Steuerung {
         this.schalteDigital(jetzt, abweichung, suche, dtMs, status, aktionen);
         this.verteileAnalog(jetzt, this.budget, status, aktionen);
         return aktionen;
+    }
+
+    /** Nimmt sofort so viel Leistung weg wie noetig, das unwichtigste Geraet zuerst */
+    private baueNetzbezugAb(
+        jetzt: number,
+        zuViel: number,
+        status: Record<string, GeraetStatus>,
+        aktionen: Aktion[],
+    ): void {
+        let rest = zuViel;
+        for (const g of this.geraete.slice().reverse()) {
+            const eigen = this.eigene[g.id];
+            if (rest <= 0) break;
+            if (!eigen || !status[g.id]?.verfuegbar) continue;
+            const ist = (this.watt(g) * eigen.wert) / 100;
+            let ziel = g.analog ? Math.floor((Math.max(ist - rest, 0) * 100) / this.watt(g)) : 0;
+            if (ziel < Math.max(g.min, 1)) ziel = 0;
+            rest -= ist - (this.watt(g) * ziel) / 100;
+            if (!g.analog) this.sperren[g.id] = jetzt + NETZBEZUG_SPERRE;
+            this.setze(jetzt, g, ziel, 'zu viel Netzbezug', status, aktionen);
+        }
+        this.pi.reset(this.leistung());
+        this.netzbezugMessungen = 0;
     }
 
     /**
@@ -255,15 +349,19 @@ export class Steuerung {
         const mangel = letztes ? Math.max(this.freiFuer(jetzt, letztes, abweichung, status), -this.watt(letztes)) : 0;
         const kandidat = naechstes ?? offene[0];
         // Ein Fehlbetrag zaehlt immer zuerst. Altes Guthaben verzoegert das Ausschalten nicht.
-        const leistung = mangel < 0 || !kandidat ? mangel : frei(kandidat);
+        let leistung = mangel < 0 || !kandidat ? mangel : frei(kandidat);
+        // Einen alten Fehlbetrag gleicht aus, was den laufenden Geraeten uebrig bleibt
+        if (mangel >= 0 && this.konto < 0) leistung = Math.max(leistung, mangel);
         if (mangel < 0) this.konto = Math.min(this.konto, 0);
+        // Fehlt nur dem wartenden Geraet Leistung, darf das kein laufendes ausschalten
+        const unten = mangel < 0 ? -KONTO_AUS : Math.min(this.konto, 0);
         this.konto += (leistung * dtMs) / 3600_000;
-        this.konto = Math.min(Math.max(this.konto, letztes ? -KONTO_AUS : 0), KONTO_EIN);
+        this.konto = Math.min(Math.max(this.konto, unten), KONTO_EIN);
 
         if (naechstes && this.konto >= KONTO_EIN) {
             this.setze(jetzt, naechstes, 100, 'genug Ueberschuss', status, aktionen);
         } else if (letztes && this.konto <= -KONTO_AUS) {
-            const mindestzeit = Math.max(MINDESTZEIT_DIGITAL, letztes.mindestzeitMs);
+            const mindestzeit = this.mindestzeit(letztes);
             if (jetzt - this.eigene[letztes.id].seit < mindestzeit) return;
             this.sperren[letztes.id] = jetzt + mindestzeit;
             this.setze(jetzt, letztes, 0, 'zu wenig Leistung', status, aktionen);
@@ -305,6 +403,12 @@ export class Steuerung {
 
             let ziel = Math.min(g.max, Math.floor((Math.max(rest, 0) * 100) / this.watt(g)));
             if (ziel < Math.max(g.min, 1)) ziel = 0;
+            if (g.min > 1) {
+                // Nicht um den Mindestwert herum staendig an- und ausgehen
+                if (!eigen && ziel < Math.min(g.min + MIN_ABSTAND, g.max)) ziel = 0;
+                if (eigen && !ziel && jetzt - eigen.seit < g.mindestzeitMs) ziel = g.min;
+                if (eigen && !ziel) this.sperren[g.id] = jetzt + g.mindestzeitMs;
+            }
             // Kleinstaenderungen nicht senden
             if (eigen && ziel > 0 && ziel !== g.max && Math.abs(ziel - eigen.wert) < 2) ziel = eigen.wert;
 
@@ -324,30 +428,47 @@ export class Steuerung {
     ): void {
         // Nicht erreichbar: Besitz behalten und spaeter erneut versuchen
         if (!status[g.id]?.verfuegbar) return;
-        if (wert === 0) delete this.eigene[g.id];
-        else this.eigene[g.id] = { wert, gesetzt: jetzt, seit: this.eigene[g.id]?.seit ?? jetzt };
+        const alt = this.eigene[g.id];
+        this.ohneLast.delete(g.id);
+        if (wert === 0) {
+            delete this.eigene[g.id];
+            if (!this.cfg.testlauf) this.ausschalten[g.id] = { gesetzt: jetzt, versuche: 1 };
+        } else this.eigene[g.id] = { wert, gesetzt: jetzt, seit: alt?.seit ?? jetzt, lief: alt?.lief };
         aktionen.push({ id: g.id, wert, grund });
     }
 
-    private sperrgrund(mess: Messwerte | null): string {
+    private mindestzeit(g: Geraet): number {
+        return Math.max(MINDESTZEIT_DIGITAL, g.mindestzeitMs);
+    }
+
+    private sperrgrund(jetzt: number, mess: Messwerte | null): string {
         if (!mess) return 'Keine aktuellen evcc-Daten';
         this.socFrei = mess.soc >= this.cfg.startSoc - (this.socFrei ? SOC_HYSTERESE : 0);
         if (!this.socFrei) return `Batterie ${mess.soc} % unter Startwert ${this.cfg.startSoc} %`;
-        if (mess.pv < this.cfg.minPv) return `PV-Leistung unter ${this.cfg.minPv} W`;
-        return '';
+
+        const voll = !this.cfg.testlauf && mess.soc >= this.cfg.testSoc;
+        const minPv = voll ? Math.min(this.cfg.minPv, MIN_PV_VOLL) : this.cfg.minPv;
+        if (mess.pv >= minPv) {
+            this.pvFrei = true;
+            this.pvUnterSeit = null;
+            return '';
+        }
+        this.pvUnterSeit ??= jetzt;
+        if (mess.pv < minPv / 2 || jetzt - this.pvUnterSeit >= PV_NACHLAUF) this.pvFrei = false;
+        return this.pvFrei ? '' : `PV-Leistung unter ${minPv} W`;
     }
 
-    private allesAus(jetzt: number, status: Record<string, GeraetStatus>, grund: string): Aktion[] {
-        const aktionen: Aktion[] = [];
+    private allesAus(jetzt: number, status: Record<string, GeraetStatus>, grund: string, aktionen: Aktion[]): void {
         for (const g of this.geraete) {
-            if (this.eigene[g.id]) this.setze(jetzt, g, 0, grund, status, aktionen);
+            if (!this.eigene[g.id]) continue;
+            this.setze(jetzt, g, 0, grund, status, aktionen);
+            if (!g.analog) this.sperren[g.id] = Math.max(this.sperren[g.id] || 0, jetzt + this.mindestzeit(g));
         }
         this.pi.reset(this.leistung());
         this.budget = 0;
         this.konto = 0;
         this.netzbezugMessungen = 0;
         this.status = grund;
-        return aktionen;
     }
 
     private ausGrund(g: Geraet, st: GeraetStatus | undefined): string {
@@ -358,21 +479,52 @@ export class Steuerung {
 
     private darfEin(jetzt: number, g: Geraet, st: GeraetStatus | undefined): boolean {
         if (!st || !st.verfuegbar || this.ausGrund(g, st)) return false;
-        if ((this.sperren[g.id] || 0) > jetzt) return false;
+        if ((this.sperren[g.id] || 0) > jetzt || this.ausschalten[g.id]) return false;
         // Laeuft bereits, aber nicht durch uns: gehoert dem Benutzer
-        return this.cfg.testlauf || st.wert <= (g.analog ? g.min : 0);
+        return this.cfg.testlauf || st.wert <= 0;
     }
 
     private erkenneManuell(jetzt: number, status: Record<string, GeraetStatus>): void {
         for (const g of this.geraete) {
             const eigen = this.eigene[g.id];
             const st = status[g.id];
-            if (!eigen || !st?.verfuegbar || jetzt - eigen.gesetzt < BESTAETIGUNG) continue;
-            if (Math.abs(st.wert - eigen.wert) > 1) {
-                delete this.eigene[g.id];
-                this.sperren[g.id] = jetzt + MANUELL_PAUSE;
+            if (!eigen || !st?.verfuegbar) continue;
+            const bestaetigt = st.bestaetigt !== false;
+            if (st.wert > 0 && bestaetigt) {
+                eigen.lief = true;
+                eigen.gemeldet ??= st.wert;
+            }
+            // Lief es schon oder hat jemand anders 0 geschrieben, ist "aus" sofort eindeutig
+            const sicherAus = st.wert <= 0 && (eigen.lief || !bestaetigt);
+            if (!sicherAus && jetzt - eigen.gesetzt < BESTAETIGUNG) continue;
+            const passt = (wert: number): boolean => st.wert > 0 && Math.abs(st.wert - wert) <= TOLERANZ;
+            if (passt(eigen.wert) || passt(eigen.gemeldet ?? eigen.wert)) continue;
+            delete this.eigene[g.id];
+            this.sperren[g.id] = jetzt + MANUELL_PAUSE;
+        }
+    }
+
+    /** Wiederholt Aus-Befehle, bis das Geraet wirklich aus ist */
+    private fasseNach(jetzt: number, status: Record<string, GeraetStatus>, aktionen: Aktion[]): void {
+        for (const [id, aus] of Object.entries(this.ausschalten)) {
+            const st = status[id];
+            const alter = jetzt - aus.gesetzt;
+            // Nach langer Pause des Adapters gehoert ein laufendes Geraet dem Benutzer
+            const veraltet = this.ersterSchritt && !aus.offline && alter > AUS_ERLEDIGT;
+            if (veraltet || !this.geraete.some((g) => g.id === id)) {
+                delete this.ausschalten[id];
+            } else if (!st?.verfuegbar) {
+                aus.gesetzt = jetzt; // Zeit zaehlt erst, wenn es wieder erreichbar ist
+            } else if (st.wert <= 0) {
+                if (st.bestaetigt !== false || alter > AUS_ERLEDIGT) delete this.ausschalten[id];
+            } else if (st.bestaetigt === false) {
+                delete this.ausschalten[id]; // jemand anders hat es wieder eingeschaltet
+            } else if (alter >= Math.min(BESTAETIGUNG * 2 ** (aus.versuche - 1), WIEDERHOLUNG_MAX)) {
+                this.ausschalten[id] = { gesetzt: jetzt, versuche: aus.versuche + 1 };
+                aktionen.push({ id, wert: 0, grund: 'ist noch an, neuer Versuch' });
             }
         }
+        this.ersterSchritt = false;
     }
 
     private zaehleLaufzeit(jetzt: number, dtMs: number): void {

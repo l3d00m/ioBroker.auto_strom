@@ -45,6 +45,8 @@ Heizgeräte müssen immer frei stehen und dürfen nicht abgedeckt sein.
 - **... ich ein Gerät selbst einschalte?** Der Adapter lässt es in Ruhe.
 - **... ich ein vom Adapter eingeschaltetes Gerät ausschalte?** Es bleibt mindestens 2 Stunden aus.
 - **... evcc ausfällt oder der Adapter beendet wird?** Er schaltet alles aus, was er selbst eingeschaltet hat.
+- **... ein Aus-Befehl nicht ankommt?** Der Adapter wiederholt ihn, bis das Gerät "aus" meldet. War es beim Beenden nicht
+  erreichbar, holt er das nach dem nächsten Start nach.
 - **... ich ein Gerät vorübergehend nicht steuern lassen will?** Den Datenpunkt `..._AUTO` ausschalten.
 
 ### Datenpunkte
@@ -64,7 +66,11 @@ bewusst nicht, weil die Messwerte langsam und verrauscht sind.
 Der PI-Regler stellt nur die stufenlosen Geräte. Digitale Geräte schaltet ein Energiekonto: Es sammelt Überschuss und
 Fehlbetrag in Wh. Ab +100 Wh geht das nächste Gerät an, wenn mindestens seine halbe Leistung frei ist (mit stufenlosen
 Geräten die ganze). Ab −200 Wh geht das unwichtigste aus. Digitale Geräte bleiben mindestens 5 Minuten an oder aus. Kann
-die Batterie nicht einspringen und fließen über 500 W aus dem Netz, gehen sie sofort aus und sind 15 Minuten gesperrt.
+die Batterie nicht einspringen und fließen über 500 W aus dem Netz, nimmt der Adapter sofort so viel Leistung weg wie
+nötig, das unwichtigste Gerät zuerst. Digitale sind danach 15 Minuten gesperrt.
+
+Stufenlose Geräte mit einem Mindestwert ("Von %") gehen erst etwas darüber an und halten die Mindestzeit ein. Aus heißt
+bei ihnen immer 0 %.
 
 **Echte Leistung lernen:** Schaltet der Adapter genau ein digitales Gerät, vergleicht er den Hausverbrauch kurz davor und
 danach. Ab drei brauchbaren Messungen rechnet er mit dem mittleren Messwert statt mit der eingestellten Leistung. Er

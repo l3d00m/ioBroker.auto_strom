@@ -27,10 +27,15 @@ export function parseEvccState(antwort: unknown): Messwerte | null {
     return { netz, batterie, pv, soc };
 }
 
+type Leistung = 'netz' | 'batterie' | 'pv';
+/** Kleine Leistungen stehen auch bei heilen Zaehlern lange still, z. B. die Batterie bei 0 W */
+const EINGEFROREN_AB = 100;
+
 /** Erkennt Ausfaelle und eingefrorene Werte (evcc behaelt bei einem Zaehlerausfall den letzten Wert). */
 export class Datenwaechter {
     private schluessel = '';
     private letzteAenderung = 0;
+    private readonly einzeln: Partial<Record<Leistung, { wert: number; seit: number }>> = {};
     private letzterEmpfang = -Infinity;
 
     constructor(
@@ -47,7 +52,14 @@ export class Datenwaechter {
             this.schluessel = neu;
             this.letzteAenderung = jetzt;
         }
-        return jetzt - this.letzteAenderung > this.maxUnveraendertMs ? 'ausfall' : 'ok';
+        let aelteste = this.letzteAenderung;
+        // Faellt nur ein Zaehler aus, aendern sich die anderen weiter. Deshalb jeden einzeln pruefen.
+        for (const name of ['netz', 'batterie', 'pv'] as const) {
+            const alt = this.einzeln[name];
+            if (alt?.wert !== mess[name]) this.einzeln[name] = { wert: mess[name], seit: jetzt };
+            else if (Math.abs(alt.wert) >= EINGEFROREN_AB) aelteste = Math.min(aelteste, alt.seit);
+        }
+        return jetzt - aelteste > this.maxUnveraendertMs ? 'ausfall' : 'ok';
     }
 }
 

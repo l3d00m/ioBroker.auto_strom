@@ -46,7 +46,7 @@ tests.integration(path.join(__dirname, '..'), {
                         evcc_url: `http://127.0.0.1:${evcc.address().port}`,
                         hauszaehler: ZAEHLER,
                         testlauf: false,
-                        devices: [{ id: HEIZUNG, verbrauch: 3000, analog: true, aktiv: true }],
+                        devices: [{ id: HEIZUNG, verbrauch: 3000, analog: true, analog_min: 20, aktiv: true }],
                     },
                 });
                 await harness.startAdapterAndWait();

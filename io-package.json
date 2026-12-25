@@ -1,8 +1,12 @@
 {
     "common": {
         "name": "auto_strom",
-        "version": "3.3.0",
+        "version": "3.4.0",
         "news": {
+            "3.4.0": {
+                "en": "Switching off is verified and repeated. Detects single frozen readings. Fewer unnecessary switches.",
+                "de": "Ausschalten wird geprüft und wiederholt. Einzelne eingefrorene Messwerte werden erkannt. Weniger unnötiges Schalten."
+            },
             "3.3.0": {
                 "en": "Optionally reads the house meter directly while switching to learn device power more precisely.",
                 "de": "Misst auf Wunsch beim Schalten direkt am Zähler und lernt die Leistung der Geräte dadurch genauer."
