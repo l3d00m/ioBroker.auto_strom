@@ -15,8 +15,11 @@ dieser Adapter um den Rest:
 
 1. **Batterie unter 90 %:** Alle Heizungen bleiben aus, die Batterie wird zuerst geladen.
 2. **Batterie ab 90 %:** Überschüssiger Solarstrom geht in die Heizungen, in der eingestellten Reihenfolge.
-3. **Batterie voll (ab 97 %):** Die Wechselrichter drosseln jetzt die Solaranlage. Der Adapter erhöht langsam den
-   Verbrauch, bis die Batterie leicht entlädt (etwa 300 W). So wird auch der sonst verschenkte Strom genutzt.
+3. **Batterie voll (ab 97 %):** Die Wechselrichter drosseln jetzt die Solaranlage. Der Adapter probiert deshalb nach und
+   nach Geräte aus. Die Batterie darf dabei etwas leerer werden, so wird auch der sonst verschenkte Strom genutzt.
+
+**Wolken:** Geräte, die nur an oder aus können, laufen kurz aus der Batterie weiter. Erst wenn etwa 0,2 kWh fehlen, geht
+das unwichtigste aus. Fällt die Batterie 3 % unter den Startwert, geht alles aus.
 
 **Beispiel:** Die Solaranlage liefert 5000 W, das Haus braucht 1000 W, die Batterie steht bei 93 %. Es sind also 4000 W
 übrig. Nach Abzug von 100 W Sicherheitsabstand geht zuerst ein Radiator mit 2000 W an. Den Rest von etwa 1900 W
@@ -57,6 +60,11 @@ Heizgeräte müssen immer frei stehen und dürfen nicht abgedeckt sein.
 
 Ein PI-Regler mit Anti-Windup bestimmt alle 20 s aus Netz- und Batterieleistung das Budget. Einen D-Anteil gibt es
 bewusst nicht, weil die Messwerte langsam und verrauscht sind.
+
+Der PI-Regler stellt nur die stufenlosen Geräte. Digitale Geräte schaltet ein Energiekonto: Es sammelt Überschuss und
+Fehlbetrag in Wh. Ab +100 Wh geht das nächste Gerät an, wenn mindestens seine halbe Leistung frei ist (mit stufenlosen
+Geräten die ganze). Ab −200 Wh geht das unwichtigste aus. Digitale Geräte bleiben mindestens 5 Minuten an oder aus. Kann
+die Batterie nicht einspringen und fließen über 500 W aus dem Netz, gehen sie sofort aus und sind 15 Minuten gesperrt.
 
 ### Umstieg von Version 2
 
