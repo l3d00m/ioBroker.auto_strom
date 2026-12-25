@@ -66,7 +66,7 @@ class AutoStrom extends utils.Adapter {
 
     private leseGeraete(): Geraet[] {
         const geraete: Geraet[] = [];
-        for (const d of this.config.devices || []) {
+        for (const [platz, d] of (this.config.devices || []).entries()) {
             if (!d.aktiv) continue;
             const verbrauch = zahl(d.verbrauch, 0);
             if (d.erzeuger) {
@@ -79,7 +79,7 @@ class AutoStrom extends utils.Adapter {
             }
             geraete.push({
                 id: d.id,
-                priority: zahl(d.priority, 1000),
+                priority: platz,
                 verbrauch,
                 analog: !!d.analog,
                 min: d.analog ? zahl(d.analog_min, 0) : 0,

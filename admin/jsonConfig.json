@@ -87,7 +87,7 @@
                 "_i2": {
                     "type": "staticText",
                     "xs": 12,
-                    "text": "Reihenfolge: kleinste Zahl geht zuerst an und zuletzt aus."
+                    "text": "Oben geht zuerst an und zuletzt aus. Mit den Pfeilen verschieben."
                 },
                 "devices": {
                     "type": "table",
@@ -105,25 +105,17 @@
                             "type": "objectId",
                             "attr": "id",
                             "title": "Gerät (Datenpunkt)",
-                            "width": "44%"
+                            "width": "54%"
                         },
                         {
                             "type": "state",
                             "attr": "_zustand",
                             "title": "Zustand",
-                            "width": "18%",
+                            "width": "23%",
                             "label": "",
                             "oid": "${data.id}_ZUSTAND",
                             "control": "text",
                             "readOnly": true
-                        },
-                        {
-                            "type": "number",
-                            "attr": "priority",
-                            "title": "Reihenfolge",
-                            "width": "15%",
-                            "min": 0,
-                            "default": 50
                         },
                         {
                             "type": "number",
