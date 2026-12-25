@@ -1,6 +1,6 @@
 import * as utils from '@iobroker/adapter-core';
 import { setTimeout as pause } from 'timers/promises';
-import { geraetename, Namensquelle, uebersicht, Uebersichtszeile } from './anzeige';
+import { geraetename, Namensquelle } from './anzeige';
 import { Datenwaechter, holeEvccState, Messwerte, parseEvccState } from './evcc';
 import { Lernergebnis, SCHNELL_NACHHER_MS, SCHNELL_VORHER_MS } from './Leistungslerner';
 import { parseAdresse, Schnellzaehler } from './Schnellzaehler';
@@ -158,7 +158,6 @@ class AutoStrom extends utils.Adapter {
         await zustand('USED_POWER_W', { name: 'Genutzte Leistung für evcc (aux-Zähler)', unit: 'W' });
         await zustand('BUDGET', { name: 'Ausgang des PI-Reglers', unit: 'W' });
         await zustand('STATUS', { name: 'Status der Regelung', type: 'string', role: 'text' });
-        await zustand('UEBERSICHT', { name: 'Alle Geräte in Schaltreihenfolge', type: 'string', role: 'html' });
         await zustand('GESPEICHERT', { name: 'Interner Zustand', type: 'string', role: 'json' });
 
         for (const d of this.config.devices || []) {
@@ -301,7 +300,6 @@ class AutoStrom extends utils.Adapter {
 
     /** Zustand aller eingetragenen Geräte für der Einstellungsseite */
     private async schreibeZustandsspalte(ablesungen: Record<string, Ablesung>): Promise<void> {
-        const zeilen: Uebersichtszeile[] = [];
         for (const d of this.config.devices || []) {
             const { wert, alive } = ablesungen[d.id];
             let text = 'online';
@@ -312,9 +310,7 @@ class AutoStrom extends utils.Adapter {
             const watt = this.steuerung.gemessen(d.id);
             if (watt !== null) text += `, ${watt} W gemessen`;
             await this.schreibeWennNeu(d.id + '_ZUSTAND', text);
-            zeilen.push({ name: this.anzeigename(d.id), aktiv: !!d.aktiv, watt: zahl(d.verbrauch, 0), zustand: text });
         }
-        await this.schreibeWennNeu('UEBERSICHT', uebersicht(zeilen));
     }
 
     private async schreibeWennNeu(id: string, text: string): Promise<void> {

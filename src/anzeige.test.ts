@@ -1,5 +1,5 @@
 import { expect } from 'chai';
-import { geraetename, uebersicht } from './anzeige';
+import { geraetename } from './anzeige';
 
 describe('Anzeige', () => {
     it('kuerzt den Namen des Datenpunkts', () => {
@@ -19,15 +19,5 @@ describe('Anzeige', () => {
         expect(geraetename('x.0.y', [...ebenen, { type: 'device', name: 'Heizstab' }])).to.equal('Heizstab');
         expect(geraetename('x.0.y', [...ebenen, null])).to.equal('x.0.y');
         expect(geraetename('x.0.y', [undefined])).to.equal('x.0.y');
-    });
-
-    it('zeigt alle Geraete in der Uebersicht und entschaerft HTML', () => {
-        const text = uebersicht([
-            { name: 'A', aktiv: true, watt: 1000, zustand: 'online, an' },
-            { name: '<b>B', aktiv: false, watt: 500, zustand: 'OFFLINE' },
-        ]);
-        expect(text.match(/<tr/g)?.length).to.equal(3);
-        expect(text).to.contain('✔ aktiv').and.to.contain('&#60;b&#62;B').and.not.to.contain('<b>');
-        expect(uebersicht([])).to.contain('Noch keine');
     });
 });

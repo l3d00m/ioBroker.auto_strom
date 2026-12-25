@@ -11,7 +11,7 @@ Funktionsweise für Anwender: siehe `README.md`.
 | `src/Steuerung.ts`            | Regellogik ohne ioBroker-Abhängigkeit: Budget, Prioritäten, Sperren, Handbetrieb        |
 | `src/Leistungslerner.ts`      | Lernt die echte Leistung digitaler Geräte am Hauszähler                                 |
 | `src/Schnellzaehler.ts`       | Liest den Hauszähler beim Schalten kurz direkt per Modbus TCP                           |
-| `src/anzeige.ts`              | Gerätenamen aus ioBroker und Übersicht für die Einstellungsseite                        |
+| `src/anzeige.ts`              | Gerätenamen aus ioBroker                                                                |
 | `src/evcc.ts`                 | evcc-Daten lesen und prüfen, Ausfälle und eingefrorene Werte erkennen                   |
 | `src/main.ts`                 | Dünne Hülle: Objekte anlegen, Zustände lesen, schalten                                  |
 | `src/lib/adapter-config.d.ts` | Typen der Einstellungen                                                                 |
@@ -27,7 +27,7 @@ Funktionsweise für Anwender: siehe `README.md`.
 - Neue Regellogik gehört in `Steuerung.ts` und bekommt einen Simulationstest. `main.ts` bleibt dünn.
 - Vorzeichen wie in evcc: Netz + = Bezug, Batterie + = Entladen. Alles in Watt.
 - Texte auf der Einstellungsseite: ein kurzer Satz, ohne Fachbegriffe.
-- Einstellungsseite: eine Karte pro Gerät. Felder ausblenden, die gerade nicht passen.
+- Einstellungsseite: Geräte als Tabelle, höchstens etwa 6 Spalten. Keine Karten (`accordion`): Dort sind die Pfeile erst nach dem Aufklappen zu sehen.
 
 ## Regeln, die nicht brechen dürfen
 

@@ -1,6 +1,6 @@
 {
   "name": "iobroker.auto_strom",
-  "version": "3.5.0",
+  "version": "3.5.1",
   "description": "PI-Regler für Überschussverbraucher auf Basis von evcc",
   "author": {
     "name": "l3d00m",

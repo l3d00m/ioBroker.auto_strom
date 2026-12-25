@@ -1,8 +1,12 @@
 {
     "common": {
         "name": "auto_strom",
-        "version": "3.5.0",
+        "version": "3.5.1",
         "news": {
+            "3.5.1": {
+                "en": "Settings page: one device table with names and arrows in each row.",
+                "de": "Einstellungsseite: eine Gerätetabelle mit Namen, Pfeile direkt in der Zeile."
+            },
             "3.5.0": {
                 "en": "Settings page: overview of all devices and one card per device with names from ioBroker.",
                 "de": "Einstellungsseite: Übersicht aller Geräte und eine Karte pro Gerät, mit Namen aus ioBroker."

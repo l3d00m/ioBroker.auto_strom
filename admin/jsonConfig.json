@@ -42,7 +42,7 @@
                     "type": "infoBox",
                     "boxType": "info",
                     "closeable": false,
-                    "text": "Noch kein Gerät ist aktiv. Im Reiter \"Geräte\" eins aufklappen und \"Aktiv\" anhaken.",
+                    "text": "Noch kein Gerät ist aktiv. Im Reiter \"Geräte\" eins anhaken.",
                     "hidden": "(data.devices || []).some(d => d.aktiv)",
                     "xs": 12
                 },
@@ -127,120 +127,119 @@
             "type": "panel",
             "label": "Geräte",
             "items": {
-                "_uebersicht": {
-                    "type": "state",
-                    "label": "",
-                    "oid": "UEBERSICHT",
-                    "control": "html",
-                    "xs": 12
-                },
-                "_i2": {
+                "_i": {
                     "type": "staticText",
                     "xs": 12,
-                    "text": "Oben geht zuerst an und zuletzt aus. Karte aufklappen zum Ändern, Verschieben oder Löschen."
+                    "text": "Oben geht zuerst an und zuletzt aus. Mit den Pfeilen verschieben. Der Name erscheint nach dem Speichern."
                 },
                 "devices": {
-                    "type": "accordion",
-                    "titleAttr": "name",
-                    "noDelete": false,
+                    "type": "table",
                     "xs": 12,
+                    "noDelete": false,
                     "items": [
                         {
                             "type": "checkbox",
                             "attr": "aktiv",
-                            "default": false,
-                            "label": "Aktiv",
-                            "help": "Wird automatisch geschaltet, auch wenn niemand da ist",
-                            "xs": 12,
-                            "md": 6
+                            "title": "Aktiv",
+                            "width": "7%",
+                            "default": false
+                        },
+                        {
+                            "type": "text",
+                            "attr": "name",
+                            "title": "Gerät",
+                            "readOnly": true,
+                            "width": "25%"
                         },
                         {
                             "type": "state",
                             "attr": "_zustand",
-                            "label": "Zustand",
+                            "title": "Zustand",
+                            "width": "20%",
+                            "label": "",
                             "oid": "${data.id}_ZUSTAND",
                             "control": "text",
-                            "readOnly": true,
-                            "addColon": true,
-                            "hidden": "!data.id",
-                            "xs": 12,
-                            "md": 6
-                        },
-                        {
-                            "type": "text",
-                            "attr": "id",
-                            "label": "Gerät",
-                            "xs": 12,
-                            "md": 8
+                            "readOnly": true
                         },
                         {
                             "type": "number",
                             "attr": "verbrauch",
+                            "title": "Leistung (Watt)",
+                            "width": "13%",
                             "min": 1,
-                            "default": 1000,
-                            "label": "Leistung (Watt)",
-                            "xs": 12,
-                            "md": 4
+                            "default": 1000
+                        },
+                        {
+                            "type": "text",
+                            "attr": "id",
+                            "title": "Datenpunkt",
+                            "width": "35%"
+                        }
+                    ]
+                }
+            }
+        },
+        "_details": {
+            "type": "panel",
+            "label": "Details",
+            "items": {
+                "_i": {
+                    "type": "staticText",
+                    "xs": 12,
+                    "text": "Nur bei Bedarf ändern. \"Von\" und \"Bis\" gelten für stufenlos regelbare Geräte."
+                },
+                "devices": {
+                    "type": "table",
+                    "xs": 12,
+                    "noDelete": true,
+                    "items": [
+                        {
+                            "type": "text",
+                            "attr": "name",
+                            "title": "Gerät",
+                            "readOnly": true,
+                            "width": "36%"
                         },
                         {
                             "type": "checkbox",
                             "attr": "analog",
-                            "default": false,
-                            "label": "Stufenlos regelbar (0–100 %)",
-                            "xs": 12,
-                            "md": 4
+                            "title": "Stufenlos",
+                            "width": "10%",
+                            "default": false
                         },
                         {
                             "type": "number",
                             "attr": "analog_min",
+                            "title": "Von %",
+                            "width": "12%",
                             "min": 0,
                             "max": 100,
-                            "label": "Von %",
-                            "hidden": "!data.analog",
-                            "help": "Kleinste Einstellung, darunter aus",
-                            "xs": 6,
-                            "md": 4
+                            "hidden": "!data.analog"
                         },
                         {
                             "type": "number",
                             "attr": "analog_max",
+                            "title": "Bis %",
+                            "width": "12%",
                             "min": 0,
                             "max": 100,
-                            "label": "Bis %",
-                            "hidden": "!data.analog",
-                            "help": "Größte Einstellung",
-                            "xs": 6,
-                            "md": 4
-                        },
-                        {
-                            "type": "divider",
-                            "attr": "_strich",
-                            "xs": 12
+                            "hidden": "!data.analog"
                         },
                         {
                             "type": "number",
                             "attr": "delay",
-                            "min": 0,
-                            "label": "Mindestzeit (Sekunden)",
-                            "help": "Leer lassen für den Standard",
-                            "xs": 12,
-                            "md": 6
+                            "title": "Mindestzeit (s)",
+                            "width": "15%",
+                            "min": 0
                         },
                         {
                             "type": "number",
                             "attr": "max_laufzeit",
-                            "min": 0,
-                            "label": "Höchstens pro Tag (Minuten)",
-                            "help": "Leer oder 0: keine Grenze",
-                            "xs": 12,
-                            "md": 6
+                            "title": "Max. Min./Tag",
+                            "width": "15%",
+                            "min": 0
                         }
                     ]
-                },
-                "_i3": {
-                    "type": "staticText",
-                    "xs": 12,
-                    "text": "Übersicht und Namen werden nach dem Speichern aktualisiert."
                 }
             }
         },

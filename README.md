@@ -28,7 +28,7 @@ bekommt eine stufenlos regelbare Heizung.
 ### Erste Schritte
 
 1. Adresse von evcc eintragen und den Zähler für den Hausverbrauch auswählen. Beides ist Pflicht.
-2. Im Reiter "Geräte" ein bis zwei Heizungen aufklappen und auf "Aktiv" setzen. Die Namen kommen aus ioBroker.
+2. Im Reiter "Geräte" ein bis zwei Heizungen auf "Aktiv" setzen. Die Namen kommen aus ioBroker.
 3. "Testlauf" eingeschaltet lassen und an einem sonnigen Tag ins Protokoll schauen.
 4. Sehen die Einträge sinnvoll aus, "Testlauf" ausschalten. Danach nach und nach weitere Geräte aktivieren.
 
@@ -51,13 +51,12 @@ Heizgeräte müssen immer frei stehen und dürfen nicht abgedeckt sein.
 
 ### Datenpunkte
 
-| Datenpunkt     | Bedeutung                                                       |
-| -------------- | --------------------------------------------------------------- |
-| `STATUS`       | Was der Adapter gerade macht oder worauf er wartet              |
-| `UEBERSICHT`   | Alle Geräte in Schaltreihenfolge, wie auf der Einstellungsseite |
-| `..._ZUSTAND`  | Ob das Gerät online ist und läuft                               |
-| `BUDGET`       | Wie viel Watt die Geräte gerade verbrauchen dürfen              |
-| `USED_POWER_W` | Geschätzter Verbrauch der vom Adapter eingeschalteten Geräte    |
+| Datenpunkt     | Bedeutung                                                    |
+| -------------- | ------------------------------------------------------------ |
+| `STATUS`       | Was der Adapter gerade macht oder worauf er wartet           |
+| `..._ZUSTAND`  | Ob das Gerät online ist und läuft                            |
+| `BUDGET`       | Wie viel Watt die Geräte gerade verbrauchen dürfen           |
+| `USED_POWER_W` | Geschätzter Verbrauch der vom Adapter eingeschalteten Geräte |
 
 ### Technik
 
