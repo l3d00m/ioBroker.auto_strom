@@ -17,13 +17,45 @@
                     "oid": "STATUS",
                     "control": "text",
                     "addColon": true,
-                    "narrow": true,
+                    "xs": 12,
+                    "md": 8
+                },
+                "_leistung": {
+                    "type": "state",
+                    "label": "Geräte verbrauchen gerade",
+                    "oid": "USED_POWER_W",
+                    "control": "text",
+                    "unit": "W",
+                    "addColon": true,
+                    "xs": 12,
+                    "md": 4
+                },
+                "_testlauf_hinweis": {
+                    "type": "infoBox",
+                    "boxType": "warning",
+                    "closeable": false,
+                    "text": "Testlauf: Es wird nichts geschaltet, nur protokolliert.",
+                    "hidden": "!data.testlauf",
+                    "xs": 12
+                },
+                "_aktiv_hinweis": {
+                    "type": "infoBox",
+                    "boxType": "info",
+                    "closeable": false,
+                    "text": "Noch kein Gerät ist aktiv. Im Reiter \"Geräte\" eins aufklappen und \"Aktiv\" anhaken.",
+                    "hidden": "(data.devices || []).some(d => d.aktiv)",
                     "xs": 12
                 },
                 "testlauf": {
                     "type": "checkbox",
                     "label": "Testlauf: nur protokollieren, nichts schalten",
                     "default": true,
+                    "xs": 12
+                },
+                "_h_quellen": {
+                    "type": "header",
+                    "text": "Messwerte",
+                    "size": 4,
                     "xs": 12
                 },
                 "evcc_url": {
@@ -42,6 +74,12 @@
                     "validatorNoSaveOnError": true,
                     "xs": 12,
                     "md": 6
+                },
+                "_h_wann": {
+                    "type": "header",
+                    "text": "Wann wird eingeschaltet?",
+                    "size": 4,
+                    "xs": 12
                 },
                 "start_soc": {
                     "type": "number",
@@ -89,117 +127,120 @@
             "type": "panel",
             "label": "Geräte",
             "items": {
-                "_i1": {
-                    "type": "staticText",
-                    "xs": 12,
-                    "text": "Aktiv: wird gesteuert, auch unbeaufsichtigt. Nicht für Kühlgeräte, Sauna oder Backofen."
+                "_uebersicht": {
+                    "type": "state",
+                    "label": "",
+                    "oid": "UEBERSICHT",
+                    "control": "html",
+                    "xs": 12
                 },
                 "_i2": {
                     "type": "staticText",
                     "xs": 12,
-                    "text": "Oben geht zuerst an und zuletzt aus. Mit den Pfeilen verschieben."
+                    "text": "Oben geht zuerst an und zuletzt aus. Karte aufklappen zum Ändern, Verschieben oder Löschen."
                 },
                 "devices": {
-                    "type": "table",
-                    "xs": 12,
+                    "type": "accordion",
+                    "titleAttr": "name",
                     "noDelete": false,
+                    "xs": 12,
                     "items": [
                         {
                             "type": "checkbox",
                             "attr": "aktiv",
-                            "title": "Aktiv",
-                            "width": "8%",
-                            "default": false
-                        },
-                        {
-                            "type": "objectId",
-                            "attr": "id",
-                            "title": "Gerät (Datenpunkt)",
-                            "width": "54%"
+                            "default": false,
+                            "label": "Aktiv",
+                            "help": "Wird automatisch geschaltet, auch wenn niemand da ist",
+                            "xs": 12,
+                            "md": 6
                         },
                         {
                             "type": "state",
                             "attr": "_zustand",
-                            "title": "Zustand",
-                            "width": "23%",
-                            "label": "",
+                            "label": "Zustand",
                             "oid": "${data.id}_ZUSTAND",
                             "control": "text",
-                            "readOnly": true
+                            "readOnly": true,
+                            "addColon": true,
+                            "hidden": "!data.id",
+                            "xs": 12,
+                            "md": 6
+                        },
+                        {
+                            "type": "text",
+                            "attr": "id",
+                            "label": "Gerät",
+                            "xs": 12,
+                            "md": 8
                         },
                         {
                             "type": "number",
                             "attr": "verbrauch",
-                            "title": "Leistung (Watt)",
-                            "width": "15%",
                             "min": 1,
-                            "default": 1000
-                        }
-                    ]
-                }
-            }
-        },
-        "_details": {
-            "type": "panel",
-            "label": "Geräte: Details",
-            "items": {
-                "_d2": {
-                    "type": "staticText",
-                    "xs": 12,
-                    "text": "Stufenlos: für regelbare Geräte (0–100 %)."
-                },
-                "devices": {
-                    "type": "table",
-                    "xs": 12,
-                    "noDelete": true,
-                    "items": [
-                        {
-                            "type": "text",
-                            "attr": "id",
-                            "title": "Gerät",
-                            "width": "43%",
-                            "readOnly": true
+                            "default": 1000,
+                            "label": "Leistung (Watt)",
+                            "xs": 12,
+                            "md": 4
                         },
                         {
                             "type": "checkbox",
                             "attr": "analog",
-                            "title": "Stufenlos",
-                            "width": "9%",
-                            "default": false
+                            "default": false,
+                            "label": "Stufenlos regelbar (0–100 %)",
+                            "xs": 12,
+                            "md": 4
                         },
                         {
                             "type": "number",
                             "attr": "analog_min",
-                            "title": "Von %",
-                            "width": "11%",
                             "min": 0,
                             "max": 100,
-                            "disabled": "!data.analog"
+                            "label": "Von %",
+                            "hidden": "!data.analog",
+                            "help": "Kleinste Einstellung, darunter aus",
+                            "xs": 6,
+                            "md": 4
                         },
                         {
                             "type": "number",
                             "attr": "analog_max",
-                            "title": "Bis %",
-                            "width": "11%",
                             "min": 0,
                             "max": 100,
-                            "disabled": "!data.analog"
+                            "label": "Bis %",
+                            "hidden": "!data.analog",
+                            "help": "Größte Einstellung",
+                            "xs": 6,
+                            "md": 4
+                        },
+                        {
+                            "type": "divider",
+                            "attr": "_strich",
+                            "xs": 12
                         },
                         {
                             "type": "number",
                             "attr": "delay",
-                            "title": "Mindestzeit (s)",
-                            "width": "13%",
-                            "min": 0
+                            "min": 0,
+                            "label": "Mindestzeit (Sekunden)",
+                            "help": "Leer lassen für den Standard",
+                            "xs": 12,
+                            "md": 6
                         },
                         {
                             "type": "number",
                             "attr": "max_laufzeit",
-                            "title": "Max. Min./Tag",
-                            "width": "13%",
-                            "min": 0
+                            "min": 0,
+                            "label": "Höchstens pro Tag (Minuten)",
+                            "help": "Leer oder 0: keine Grenze",
+                            "xs": 12,
+                            "md": 6
                         }
                     ]
+                },
+                "_i3": {
+                    "type": "staticText",
+                    "xs": 12,
+                    "text": "Übersicht und Namen werden nach dem Speichern aktualisiert."
                 }
             }
         },

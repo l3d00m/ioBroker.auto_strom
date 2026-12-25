@@ -1,5 +1,6 @@
 import * as utils from '@iobroker/adapter-core';
 import { setTimeout as pause } from 'timers/promises';
+import { geraetename, Namensquelle, uebersicht, Uebersichtszeile } from './anzeige';
 import { Datenwaechter, holeEvccState, Messwerte, parseEvccState } from './evcc';
 import { Lernergebnis, SCHNELL_NACHHER_MS, SCHNELL_VORHER_MS } from './Leistungslerner';
 import { parseAdresse, Schnellzaehler } from './Schnellzaehler';
@@ -50,6 +51,7 @@ class AutoStrom extends utils.Adapter {
         this.testlauf = this.config.testlauf !== false;
 
         await this.erstelleObjekte();
+        await this.uebernimmNamen();
         const gespeichert = await this.ladeGespeichert();
         if (this.testlauf && gespeichert && Object.keys(gespeichert.eigene || {}).length) {
             this.log.warn('Testlauf: zuvor eingeschaltete Geräte werden nicht geschaltet, bitte selbst prüfen');
@@ -76,6 +78,34 @@ class AutoStrom extends utils.Adapter {
         if (this.konfigFehler) this.log.error(this.konfigFehler + ', Regelung inaktiv');
         else await this.starteHauszaehler();
         await this.schleife();
+    }
+
+    /** Traegt die Namen aus ioBroker in die Einstellungen ein. Nur bei Aenderungen, denn das startet den Adapter neu. */
+    private async uebernimmNamen(): Promise<void> {
+        const devices = this.config.devices || [];
+        const namen = await Promise.all(devices.map((d) => this.leseNamen(d.id)));
+        if (devices.every((d, i) => d.name === namen[i])) return;
+        this.config.devices = devices.map((d, i) => ({ ...d, name: namen[i] }));
+        await this.extendForeignObjectAsync(`system.adapter.${this.namespace}`, {
+            native: { devices: this.config.devices },
+        });
+    }
+
+    private async leseNamen(id: string): Promise<string> {
+        const teile = id.split('.');
+        // Datenpunkt und die Ebenen darueber, ohne "adapter.0"
+        const ids = teile.map((_, i) => teile.slice(0, teile.length - i).join('.')).slice(0, -2);
+        const objekte = await Promise.all(
+            ids.map(async (i): Promise<Namensquelle | null> => {
+                const o = await this.getForeignObjectAsync(i).catch(() => null);
+                return o ? { type: o.type, name: o.common.name } : null;
+            }),
+        );
+        return geraetename(id, objekte);
+    }
+
+    private anzeigename(id: string): string {
+        return this.config.devices.find((d) => d.id === id)?.name || id;
     }
 
     private async starteHauszaehler(): Promise<void> {
@@ -128,6 +158,7 @@ class AutoStrom extends utils.Adapter {
         await zustand('USED_POWER_W', { name: 'Genutzte Leistung für evcc (aux-Zähler)', unit: 'W' });
         await zustand('BUDGET', { name: 'Ausgang des PI-Reglers', unit: 'W' });
         await zustand('STATUS', { name: 'Status der Regelung', type: 'string', role: 'text' });
+        await zustand('UEBERSICHT', { name: 'Alle Geräte in Schaltreihenfolge', type: 'string', role: 'html' });
         await zustand('GESPEICHERT', { name: 'Interner Zustand', type: 'string', role: 'json' });
 
         for (const d of this.config.devices || []) {
@@ -230,7 +261,8 @@ class AutoStrom extends utils.Adapter {
     }
 
     private meldeLernergebnis(e: Lernergebnis | null): void {
-        if (e) this.log.info(e.watt ? `${e.id}: ${e.watt} W gemessen` : `${e.id}: zieht gerade keinen Strom`);
+        if (!e) return;
+        this.log.info(`${this.anzeigename(e.id)}: ${e.watt ? `${e.watt} W gemessen` : 'zieht gerade keinen Strom'}`);
     }
 
     /** Liest alle eingetragenen Geräte, auch die inaktiven für die Zustandsspalte */
@@ -267,8 +299,9 @@ class AutoStrom extends utils.Adapter {
         return Object.fromEntries(await Promise.all(eintraege));
     }
 
-    /** Zustand aller eingetragenen Geräte für die Spalte auf der Einstellungsseite */
+    /** Zustand aller eingetragenen Geräte für der Einstellungsseite */
     private async schreibeZustandsspalte(ablesungen: Record<string, Ablesung>): Promise<void> {
+        const zeilen: Uebersichtszeile[] = [];
         for (const d of this.config.devices || []) {
             const { wert, alive } = ablesungen[d.id];
             let text = 'online';
@@ -279,7 +312,9 @@ class AutoStrom extends utils.Adapter {
             const watt = this.steuerung.gemessen(d.id);
             if (watt !== null) text += `, ${watt} W gemessen`;
             await this.schreibeWennNeu(d.id + '_ZUSTAND', text);
+            zeilen.push({ name: this.anzeigename(d.id), aktiv: !!d.aktiv, watt: zahl(d.verbrauch, 0), zustand: text });
         }
+        await this.schreibeWennNeu('UEBERSICHT', uebersicht(zeilen));
     }
 
     private async schreibeWennNeu(id: string, text: string): Promise<void> {
@@ -291,7 +326,7 @@ class AutoStrom extends utils.Adapter {
     private async schalte({ id, wert, grund }: Aktion): Promise<void> {
         const g = this.geraete.find((x) => x.id === id)!;
         const text = g.analog ? `${wert} %` : wert ? 'EIN' : 'AUS';
-        const meldung = `${this.testlauf ? '[Testlauf] ' : ''}${id} -> ${text} (${grund})`;
+        const meldung = `${this.testlauf ? '[Testlauf] ' : ''}${this.anzeigename(id)} -> ${text} (${grund})`;
         // Analoge Nachregelung wuerde das Log fluten
         if (g.analog && wert > 0 && !this.testlauf) this.log.debug(meldung);
         else this.log.info(meldung);
@@ -301,7 +336,7 @@ class AutoStrom extends utils.Adapter {
             await this.setForeignStateAsync(id, g.analog ? wert : wert > 0);
         } catch (err) {
             // Die uebrigen Geraete muessen trotzdem geschaltet werden
-            this.log.error(`${id} lässt sich nicht schalten: ${String(err)}`);
+            this.log.error(`${this.anzeigename(id)} lässt sich nicht schalten: ${String(err)}`);
             this.steuerung.fehlgeschlagen(Date.now(), id);
         }
     }

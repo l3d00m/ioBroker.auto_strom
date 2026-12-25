@@ -28,7 +28,7 @@ bekommt eine stufenlos regelbare Heizung.
 ### Erste Schritte
 
 1. Adresse von evcc eintragen und den Zähler für den Hausverbrauch auswählen. Beides ist Pflicht.
-2. Im Reiter "Geräte" ein bis zwei Heizungen auf "Aktiv" setzen.
+2. Im Reiter "Geräte" ein bis zwei Heizungen aufklappen und auf "Aktiv" setzen. Die Namen kommen aus ioBroker.
 3. "Testlauf" eingeschaltet lassen und an einem sonnigen Tag ins Protokoll schauen.
 4. Sehen die Einträge sinnvoll aus, "Testlauf" ausschalten. Danach nach und nach weitere Geräte aktivieren.
 
@@ -51,12 +51,13 @@ Heizgeräte müssen immer frei stehen und dürfen nicht abgedeckt sein.
 
 ### Datenpunkte
 
-| Datenpunkt     | Bedeutung                                                    |
-| -------------- | ------------------------------------------------------------ |
-| `STATUS`       | Was der Adapter gerade macht oder worauf er wartet           |
-| `..._ZUSTAND`  | Ob das Gerät online ist und läuft                            |
-| `BUDGET`       | Wie viel Watt die Geräte gerade verbrauchen dürfen           |
-| `USED_POWER_W` | Geschätzter Verbrauch der vom Adapter eingeschalteten Geräte |
+| Datenpunkt     | Bedeutung                                                       |
+| -------------- | --------------------------------------------------------------- |
+| `STATUS`       | Was der Adapter gerade macht oder worauf er wartet              |
+| `UEBERSICHT`   | Alle Geräte in Schaltreihenfolge, wie auf der Einstellungsseite |
+| `..._ZUSTAND`  | Ob das Gerät online ist und läuft                               |
+| `BUDGET`       | Wie viel Watt die Geräte gerade verbrauchen dürfen              |
+| `USED_POWER_W` | Geschätzter Verbrauch der vom Adapter eingeschalteten Geräte    |
 
 ### Technik
 
@@ -74,7 +75,7 @@ bei ihnen immer 0 %.
 
 **Echte Leistung lernen:** Schaltet der Adapter genau ein digitales Gerät, vergleicht er den Hausverbrauch kurz davor und
 danach. Ab drei brauchbaren Messungen rechnet er mit dem mittleren Messwert statt mit der eingestellten Leistung. Er
-steht dann in der Spalte "Zustand". Zieht ein Gerät gerade nichts (Thermostat aus), bleibt der gelernte Wert unverändert.
+steht dann beim Gerät unter "Zustand". Zieht ein Gerät gerade nichts (Thermostat aus), bleibt der gelernte Wert unverändert.
 Der Zähler sollte mindestens alle 5 Sekunden einen neuen Wert liefern und die geschalteten Geräte mitmessen.
 
 **Genauer messen (freiwillig):** Ein Zähler vom Typ Eastron SDM mit Modbus-TCP-Anschluss lässt sich im Reiter
@@ -85,7 +86,7 @@ nicht, gelten die normalen Werte.
 ### Umstieg auf Version 3.2
 
 - Ohne Zähler für den Hausverbrauch regelt der Adapter nicht.
-- Die Reihenfolge der Tabelle zählt, nicht mehr die Zahl. Bitte einmal prüfen und mit den Pfeilen anpassen.
+- Die Reihenfolge der Liste zählt, nicht mehr die Zahl. Bitte einmal prüfen und mit den Pfeilen anpassen.
 
 ### Umstieg von Version 2
 

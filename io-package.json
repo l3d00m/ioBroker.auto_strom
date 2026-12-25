@@ -1,8 +1,12 @@
 {
     "common": {
         "name": "auto_strom",
-        "version": "3.4.0",
+        "version": "3.5.0",
         "news": {
+            "3.5.0": {
+                "en": "Settings page: overview of all devices and one card per device with names from ioBroker.",
+                "de": "Einstellungsseite: Übersicht aller Geräte und eine Karte pro Gerät, mit Namen aus ioBroker."
+            },
             "3.4.0": {
                 "en": "Switching off is verified and repeated. Detects single frozen readings. Fewer unnecessary switches.",
                 "de": "Ausschalten wird geprüft und wiederholt. Einzelne eingefrorene Messwerte werden erkannt. Weniger unnötiges Schalten."
@@ -113,7 +117,7 @@
         "extIcon": "https://raw.githubusercontent.com/l3d00m/ioBroker.auto_strom/main/admin/auto_strom.png",
         "globalDependencies": [
             {
-                "admin": ">=7.0.23"
+                "admin": ">=7.6.19"
             }
         ]
     },

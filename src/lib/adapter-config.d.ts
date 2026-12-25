@@ -1,6 +1,8 @@
 // This file extends the AdapterConfig type from "@types/iobroker"
 export interface ConfigDevice {
     id: string;
+    /** Wird vom Adapter aus ioBroker uebernommen */
+    name?: string;
     verbrauch: number | string;
     aktiv?: boolean;
     analog?: boolean | number | null;
